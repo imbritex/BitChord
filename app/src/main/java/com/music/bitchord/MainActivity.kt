@@ -4885,6 +4885,8 @@ private fun BitChordApp(
             // carried out there, on a curve slow enough to watch the artwork
             // fly home on, rather than on the sheet's own.
             val sheetDensity = LocalDensity.current
+            val positionalThresholdPx = { with(sheetDensity) { 56.dp.toPx() } }
+            val velocityThresholdPx = { with(sheetDensity) { 125.dp.toPx() } }
             val confirmSheetValue: (SheetValue) -> Boolean = { value ->
                 // Read when asked, not when the sheet was made: the setting
                 // can change while the player is up.
@@ -4898,14 +4900,16 @@ private fun BitChordApp(
             val nowPlayingSheetState = rememberSaveable(
                 saver = SheetState.Saver(
                     skipPartiallyExpanded = true,
+                    positionalThreshold = positionalThresholdPx,
+                    velocityThreshold = velocityThresholdPx,
                     confirmValueChange = confirmSheetValue,
-                    density = sheetDensity,
                     skipHiddenState = false,
                 ),
             ) {
                 SheetState(
                     skipPartiallyExpanded = true,
-                    density = sheetDensity,
+                    positionalThreshold = positionalThresholdPx,
+                    velocityThreshold = velocityThresholdPx,
                     // Already open when the app is the one raising it: its
                     // content is held down, and slid up, by the motion.
                     initialValue = if (playerSheetMotion.holding) SheetValue.Expanded else SheetValue.Hidden,
