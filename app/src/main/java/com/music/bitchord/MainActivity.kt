@@ -71,7 +71,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sort
@@ -377,7 +377,11 @@ import com.music.bitchord.ui.replay.ReplayShareSheet
 import com.music.bitchord.ui.replay.ReplayStories
 import com.music.bitchord.ui.replay.ReplayStoryPage
 import com.music.bitchord.ui.replay.rememberReplayState
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import com.music.bitchord.ui.theme.BitChordTheme
+import com.music.bitchord.ui.theme.rememberAlbumExpressiveColorScheme
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import com.music.bitchord.data.canvas.AppleArtistArtRepository
 import com.music.bitchord.data.canvas.keyColors
@@ -531,7 +535,7 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BitChordApp(
     darkTheme: Boolean,
@@ -4290,7 +4294,7 @@ private fun BitChordApp(
                                     },
                                 ) {
                                     Icon(
-                                        Icons.Rounded.IosShare,
+                                        Icons.Rounded.Share,
                                         contentDescription = stringResource(R.string.share),
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
@@ -5018,45 +5022,46 @@ private fun BitChordApp(
                             playerBackdrop.release()
                         }
                     }
-                    Box(
-                        when {
-                            reduceDynamicBlur -> Modifier
-                            playerLiveCanvas -> Modifier.layerBackdrop(livePlayerBackdrop)
-                            else -> Modifier.snapshotBackdropSource(playerBackdrop)
-                        }.then(
-                            if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerMenuHaze),
-                        ),
+                    val albumColorScheme = rememberAlbumExpressiveColorScheme(playerSong.thumbnailUrl)
+                    MaterialExpressiveTheme(
+                        colorScheme = albumColorScheme,
+                        motionScheme = MotionScheme.expressive(),
                     ) {
-                        CompositionLocalProvider(LocalPlayerDock provides activeDock) {
-                            nowPlaying(playerSong)
-                        }
-                    }
-                    IosMenuPopover(
-                        item = songActions?.takeIf { songMenuOrigin == null && menuFromPlayer },
-                        anchor = songMenuAnchor,
-                        onDismiss = { songActions = null },
-                        backdrop = if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop,
-                    ) { song ->
-                        songMenuBody(song)
-                    }
-                    HeldContextMenu(
-                        item = songActions?.takeIf { menuFromPlayer },
-                        held = songMenuOrigin,
-                        hazeState = playerMenuHaze,
-                        inPlayerSheet = true,
-                        preview = if (menuFromQueue) {
-                            { song -> com.music.bitchord.ui.player.QueueSongPreview(song) }
-                        } else null,
-                        onDismiss = { songActions = null },
-                        onPreviewClick = { song ->
-                            song.albumId?.let { id ->
-                                songActions = null
-                                dismissPlayer()
-                                viewModel.openDetail(id, song.albumName ?: song.title, song.artist, song.thumbnailUrl, BrowseType.ALBUM)
+                        Box(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier.fillMaxSize(),
+                            ) {
+                                CompositionLocalProvider(LocalPlayerDock provides activeDock) {
+                                    nowPlaying(playerSong)
+                                }
                             }
-                        },
-                    ) { song ->
-                        songMenuBody(song)
+                            IosMenuPopover(
+                                item = songActions?.takeIf { songMenuOrigin == null && menuFromPlayer },
+                                anchor = songMenuAnchor,
+                                onDismiss = { songActions = null },
+                            ) { song ->
+                                songMenuBody(song)
+                            }
+                            HeldContextMenu(
+                                item = songActions?.takeIf { menuFromPlayer },
+                                held = songMenuOrigin,
+                                hazeState = playerMenuHaze,
+                                inPlayerSheet = true,
+                                preview = if (menuFromQueue) {
+                                    { song -> com.music.bitchord.ui.player.QueueSongPreview(song) }
+                                } else null,
+                                onDismiss = { songActions = null },
+                                onPreviewClick = { song ->
+                                    song.albumId?.let { id ->
+                                        songActions = null
+                                        dismissPlayer()
+                                        viewModel.openDetail(id, song.albumName ?: song.title, song.artist, song.thumbnailUrl, BrowseType.ALBUM)
+                                    }
+                                },
+                            ) { song ->
+                                songMenuBody(song)
+                            }
+                        }
                     }
                 }
             }

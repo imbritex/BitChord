@@ -86,12 +86,15 @@ import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.data.lyrics.translationLanguageName
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.toShape
+import com.music.bitchord.ui.components.ExpressivePolygons
 import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -2283,6 +2286,7 @@ private fun formatCacheSize(mb: Int): String {
 }
 
 /** Who you're signed in as, straight from YouTube Music's account menu. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AccountCard(
     signedIn: Boolean,
@@ -2292,6 +2296,8 @@ internal fun AccountCard(
     /** Sits inside a [SettingsGroup] that already supplies the card, so draws none of its own. */
     grouped: Boolean = false,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val avatarShape = ExpressivePolygons.Cookie.toShape()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2302,7 +2308,7 @@ internal fun AccountCard(
                     Modifier
                         .padding(horizontal = GROUP_INSET)
                         .clip(GroupShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(scheme.surfaceContainerLow)
                 },
             )
             .then(
@@ -2320,20 +2326,20 @@ internal fun AccountCard(
                 model = account.thumbnailUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(52.dp).clip(CircleShape).thumbnailBorder(CircleShape),
+                modifier = Modifier.size(56.dp).clip(avatarShape),
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outline),
+                    .size(56.dp)
+                    .clip(avatarShape)
+                    .background(scheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     SfIcons.Person,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = scheme.onPrimaryContainer,
                 )
             }
         }

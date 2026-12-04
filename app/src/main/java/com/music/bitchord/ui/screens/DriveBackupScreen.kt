@@ -16,8 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,6 +83,7 @@ internal fun DriveBackupSettingsRow(title: String, onClick: () -> Unit) {
  * A sync or restore keeps going if the page is left: it runs on
  * [DriveBackup]'s own scope, and the bar picks it up again on coming back.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DriveBackupScreen(
     contentPadding: PaddingValues,
@@ -329,7 +331,7 @@ fun DriveBackupScreen(
                     DriveBackup.Devices.Unknown, DriveBackup.Devices.Checking -> SettingsRow(
                         icon = SfIcons.Cloud,
                         title = stringResource(R.string.drive_devices_checking),
-                        trailing = { CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) },
+                        trailing = { LoadingIndicator(modifier = Modifier.size(22.dp)) },
                     )
                     is DriveBackup.Devices.Failed -> SettingsRow(
                         icon = SfIcons.ErrorOutline,
@@ -406,30 +408,24 @@ private fun ProgressBlock(progress: DriveBackup.Progress) {
 }
 
 /** Drawn as Downloads draws its batch bar: thin, round-capped, no gap. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DriveProgressBar(fraction: Float?) {
-    val modifier = Modifier
-        .fillMaxWidth()
-        .height(4.dp)
+    val modifier = Modifier.fillMaxWidth()
     val color = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+    val track = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
     if (fraction != null) {
-        LinearProgressIndicator(
+        LinearWavyProgressIndicator(
             progress = { fraction },
             modifier = modifier,
             color = color,
             trackColor = track,
-            strokeCap = StrokeCap.Round,
-            gapSize = 0.dp,
-            drawStopIndicator = {},
         )
     } else {
-        LinearProgressIndicator(
+        LinearWavyProgressIndicator(
             modifier = modifier,
             color = color,
             trackColor = track,
-            strokeCap = StrokeCap.Round,
-            gapSize = 0.dp,
         )
     }
 }

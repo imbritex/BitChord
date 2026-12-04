@@ -6,6 +6,7 @@ import com.music.bitchord.R
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,6 +15,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import com.music.bitchord.ui.components.ExpressivePolygons
+import com.music.bitchord.ui.components.rememberMorphingShape
 import com.music.bitchord.ui.components.liquidGlassRim
 import com.music.bitchord.ui.components.continuous
 import com.music.bitchord.ui.components.FadingText
@@ -59,10 +64,12 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1534,34 +1541,7 @@ private fun PageBackground(
                 )
             }
 
-            // The same sleeve, blurred and faded in over the lower half, so the
-            // picture loses its detail before it loses its colour — a merge
-            // rather than a fade to a flat tint. The same request as the sharp
-            // copy, so it is a memory-cache hit and lands on the same frame.
-            if (softenFoot) {
-                AsyncImage(
-                    model = art,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        // Offscreen so the mask cuts the blurred result rather
-                        // than each draw beneath it.
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(SOFT_FOOT_MASK, blendMode = BlendMode.DstIn)
-                        }
-                        // Rectangle keeps the edges clamped to the picture's own
-                        // colour rather than fading to transparent at the foot.
-                        .blur(SOFT_FOOT_BLUR, BlurredEdgeTreatment.Rectangle),
-                )
-            }
-
-            // Ends on the page colour at full strength, so there is no edge
-            // left where the artwork stops. Eased rather than run straight: a
-            // gradient that changes slope at a stop shows a line at that stop,
-            // however close the colours either side of it are.
+            // Clean Material 3 Expressive gradient wash (zero blur/glassmorphism).
             Box(
                 Modifier
                     .matchParentSize()
@@ -1673,6 +1653,7 @@ private fun ActionRow(
  * whatever width the row leaves it. Otherwise it wears the light veil and glass
  * rim of the circles beside it — Shuffle, on a page with no Add to sit opposite.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ActionPill(
     icon: ImageVector,
@@ -1682,25 +1663,23 @@ private fun ActionPill(
     modifier: Modifier = Modifier,
     size: Dp = 50.dp,
 ) {
-    // Resume rather than a flat tap: both start a queue, and the rising pair
-    // says so.
     val haptics = rememberHaptics()
-    val content = if (filled) Color.Black else MaterialTheme.colorScheme.onSurface
+    val scheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cornerRadius by animateDpAsState(
+        targetValue = if (pressed) 14.dp else size / 2,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "actionPillCorner",
+    )
+    val container = if (filled) scheme.primary else scheme.secondaryContainer
+    val content = if (filled) scheme.onPrimary else scheme.onSecondaryContainer
     Row(
         modifier = modifier
             .height(size)
-            .clip(CircleShape)
-            .then(
-                if (filled) {
-                    Modifier.background(Color.White)
-                } else {
-                    Modifier
-                        .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
-                        .liquidGlassRim(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
-                },
-            )
-            .clickable {
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(container)
+            .clickable(interactionSource = interactionSource, indication = null) {
                 haptics.play(Haptic.Resume)
                 onClick()
             }
@@ -1712,7 +1691,7 @@ private fun ActionPill(
             imageVector = icon,
             contentDescription = null,
             tint = content,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(8.dp))
         Text(
@@ -1725,62 +1704,52 @@ private fun ActionPill(
 }
 
 /**
- * The artist page's Play: a filled circle with the triangle punched out of it,
- * so the page shows through, as Apple's does.
+ * Pure Material 3 Expressive hero Play button on artist pages:
+ * morphs between a 9-sided Cookie polygon and a Circle on press.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayCircle(
     onClick: () -> Unit,
     size: Dp,
     iconScale: Float,
-    containerColor: Color,
+    @Suppress("UNUSED_PARAMETER") containerColor: Color,
 ) {
     val haptics = rememberHaptics()
+    val scheme = MaterialTheme.colorScheme
     val description = stringResource(R.string.play)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val shape = rememberMorphingShape(
+        from = ExpressivePolygons.Cookie,
+        to = ExpressivePolygons.Circle,
+        morphed = pressed,
+    )
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .clickable {
+            .clip(shape)
+            .background(scheme.primary)
+            .clickable(interactionSource = interactionSource, indication = null) {
                 haptics.play(Haptic.Resume)
                 onClick()
             }
-            // Offscreen so the clear below cuts the circle drawn under it,
-            // not whatever the page has behind.
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawCircle(containerColor)
-                val box = this.size.minDimension * iconScale
-                val unit = box / 24f
-                val origin = Offset((this.size.width - box) / 2f, (this.size.height - box) / 2f)
-                val triangle = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(origin.x + 6.8f * unit, origin.y + 4.8f * unit)
-                    lineTo(origin.x + 19.2f * unit, origin.y + 12f * unit)
-                    lineTo(origin.x + 6.8f * unit, origin.y + 19.2f * unit)
-                    close()
-                }
-                drawPath(triangle, Color.Black, blendMode = BlendMode.Clear)
-                // The same round-joined pen the icon is drawn with.
-                drawPath(
-                    triangle,
-                    Color.Black,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = 2f * unit,
-                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        join = androidx.compose.ui.graphics.StrokeJoin.Round,
-                    ),
-                    blendMode = BlendMode.Clear,
-                )
-            }
             .semantics { contentDescription = description },
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = null,
+            tint = scheme.onPrimary,
+            modifier = Modifier.size(size * iconScale),
+        )
+    }
 }
 
 /**
- * Small circular icon-only button — Shuffle and its partner either side of
- * Play, on both the release and the artist page. A light veil with a hairline
- * edge, Apple's look for these, rather than the dark glass.
+ * Pure Material 3 Expressive tonal icon button with spring corner morph on press.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CircleIconButton(
     icon: ImageVector,
@@ -1788,25 +1757,28 @@ private fun CircleIconButton(
     onClick: () -> Unit,
     haptic: Haptic = Haptic.Tap,
     size: Dp = 50.dp,
-    /**
-     * False greys the button out and stops it taking taps, for an action the
-     * page offers but this user can't take — a guest's Add or Subscribe.
-     * Dimmed rather than dropped, so the row keeps its shape.
-     */
     enabled: Boolean = true,
 ) {
     val haptics = rememberHaptics()
+    val scheme = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cornerRadius by animateDpAsState(
+        targetValue = if (pressed) 14.dp else size / 2,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "circleIconCorner",
+    )
     Box(
         modifier = Modifier
             .size(size)
             .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
-            // The glass rim the floating bars wear, with Liquid Glass on. Rim
-            // only: over the page's flat tint a blurred fill would look the same.
-            .liquidGlassRim(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
-            .clickable(enabled = enabled) {
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(scheme.surfaceContainerHigh)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+            ) {
                 haptics.play(haptic)
                 onClick()
             },
@@ -1815,7 +1787,7 @@ private fun CircleIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = scheme.onSurface,
             modifier = Modifier.size(size * 0.44f),
         )
     }

@@ -17,10 +17,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
+import com.music.bitchord.ui.components.ExpressivePolygons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,6 +97,7 @@ internal fun LyricsProviderSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LyricsProviderRow(
     source: LyricsSource,
@@ -113,11 +117,12 @@ private fun LyricsProviderRow(
         else -> stringResource(Res.string.lyrics_provider_not_fetched)
     }
 
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = if (current) 0.10f else 0.05f))
+            .background(if (current) scheme.primaryContainer else scheme.surfaceContainerHigh)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -129,35 +134,35 @@ private fun LyricsProviderRow(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val badgeShape = if (current) ExpressivePolygons.Cookie.toShape() else CircleShape
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (current) 0.16f else 0.08f)),
+                .clip(badgeShape)
+                .background(if (current) scheme.primary else scheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             when {
-                state == LyricsProviderState.FETCHING -> CircularProgressIndicator(
-                    color = Color.White.copy(alpha = 0.8f),
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(20.dp),
+                state == LyricsProviderState.FETCHING -> LoadingIndicator(
+                    color = if (current) scheme.onPrimary else scheme.primary,
+                    modifier = Modifier.size(22.dp),
                 )
                 current || state == LyricsProviderState.FOUND -> Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = if (current) 1f else 0.75f),
+                    tint = if (current) scheme.onPrimary else scheme.onSecondaryContainer,
                     modifier = Modifier.size(21.dp),
                 )
                 state == LyricsProviderState.NOT_FOUND -> Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.4f),
+                    tint = scheme.onSurfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.size(20.dp),
                 )
                 else -> Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.7f),
+                    tint = scheme.onSecondaryContainer,
                     modifier = Modifier.size(20.dp),
                 )
             }

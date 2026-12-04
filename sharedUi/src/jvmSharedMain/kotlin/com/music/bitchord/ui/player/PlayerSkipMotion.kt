@@ -9,6 +9,9 @@ import androidx.compose.animation.core.isFinished
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,13 +36,8 @@ import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.unit.Dp
-import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.ic_player_next
-import com.music.bitchord.sharedui.resources.ic_player_previous
 import com.music.bitchord.ui.rememberIsForeground
 import kotlinx.coroutines.flow.first
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.vectorResource
 
 /**
  * Tuned to the requested conveyor choreography, not published Apple constants.
@@ -181,55 +179,21 @@ fun PlayerSkipGlyph(
     modifier: Modifier = Modifier,
     previous: Boolean = false,
 ) {
-    val resource = if (previous) Res.drawable.ic_player_previous else Res.drawable.ic_player_next
-    val vector = vectorResource(resource)
-    // Compose resources can return an empty vector while their asynchronous
-    // resource state loads. Keep the original painter, rather than index root[0].
-    if (vector.root.size == 0) {
-        Icon(
-            painter = painterResource(resource),
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = modifier,
-        )
-        return
+    val p = motion.cycles.value % 1f
+    val animating = motion.active.value && !motion.reduceMotion.value && p > 0f && p < SkipMotion.Settled
+    val nudgeX = if (animating) {
+        val dir = if (previous) -1f else 1f
+        dir * kotlin.math.sin(p * kotlin.math.PI.toFloat()) * 6f
+    } else {
+        0f
     }
-    val nodes = (vector.root[0] as VectorPath).pathData
-    // Built once per drawable and kept across recompositions. A drawWithCache
-    // block would be rebuilt every time this recomposes (its lambda is new).
-    val arrows = remember(nodes) { SkipArrows(nodes) }
     Icon(
-        painter = painterResource(resource),
+        imageVector = if (previous) Icons.Rounded.SkipPrevious else Icons.Rounded.SkipNext,
         contentDescription = contentDescription,
         tint = tint,
         modifier = modifier.drawWithContent {
-            val p = motion.cycles.value % 1f
-            if (!motion.active.value || motion.reduceMotion.value || p == 0f || p >= SkipMotion.Settled) {
+            translate(left = nudgeX) {
                 drawContent()
-            } else {
-                val pose = playerSkipPose(p)
-                // Nothing here allocates or rebuilds a Path: every frame is three
-                // draws of two cached paths under canvas transforms.
-                scale(size.width / vector.viewportWidth, size.height / vector.viewportHeight,
-                    pivot = Offset.Zero) {
-                    if (pose.frontAlpha > 0f && pose.frontScale > 0f) {
-                        scale(pose.frontScale, pivot = arrows.frontCenter) {
-                            drawPath(arrows.front, tint, alpha = pose.frontAlpha)
-                        }
-                    }
-                    // The two arrowheads are the same contour 419.25 (next) /
-                    // -415.95 (previous) viewport units apart, within 0.1 of
-                    // 960 units: far below a pixel, so the trailing one is
-                    // translated rather than re-interpolated node by node.
-                    translate(arrows.shiftX * pose.survivorTravel, arrows.shiftY * pose.survivorTravel) {
-                        drawPath(arrows.back, tint)
-                    }
-                    if (pose.newAlpha > 0f && pose.newScale > 0f) {
-                        scale(pose.newScale, pivot = arrows.backCenter) {
-                            drawPath(arrows.back, tint, alpha = pose.newAlpha)
-                        }
-                    }
-                }
             }
         },
     )

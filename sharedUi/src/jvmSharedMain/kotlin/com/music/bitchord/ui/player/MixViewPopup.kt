@@ -197,22 +197,7 @@ internal fun MixViewPopup(
                     .fillMaxWidth()
                     .padding(horizontal = 26.dp)
                     .clip(PopupShape)
-                    .then(
-                        if (reduceDynamicBlur) {
-                            Modifier.background(PopupColor)
-                        } else {
-                            Modifier
-                                .optimizedHazeEffect(
-                                    state = hazeState,
-                                    style = HazeMaterials.regular(PopupColor),
-                                ) {
-                                    // Laid beside the player, never in it, so every
-                                    // one of its sources — see [liveMenuFrost].
-                                    canDrawArea = { true }
-                                }
-                                .background(PopupColor.copy(alpha = 0.94f))
-                        },
-                    )
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     // Taps on the card are the card's, not the scrim's.
                     .clickable(
                         indication = null,

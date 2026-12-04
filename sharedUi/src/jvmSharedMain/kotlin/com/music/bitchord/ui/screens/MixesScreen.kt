@@ -13,24 +13,28 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,10 +48,10 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.ic_logo
 import com.music.bitchord.sharedui.resources.mixes_none
 import com.music.bitchord.sharedui.resources.mixes_yours
 import com.music.bitchord.sharedui.resources.retry
+import com.music.bitchord.ui.components.ExpressivePolygons
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.PullToRefresh
@@ -213,7 +217,7 @@ private fun StationGrid(
  * the stretched pixels into a wash. It is scaled past the tile so the blur's
  * soft rim falls outside the clip.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StationTile(
     item: ShelfItem,
@@ -221,36 +225,34 @@ private fun StationTile(
     onLongPress: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(TILE_CORNER)
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(22.dp)
     Box(
         modifier = modifier
             .aspectRatio(1f)
             .clip(shape)
-            .thumbnailBorder(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(scheme.surfaceContainerHigh)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
         AsyncImage(
-            model = item.thumbnailUrl.artworkAt(TILE_BLUR_ART_PX),
+            model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = TILE_BLUR_OVERSCAN
-                    scaleY = TILE_BLUR_OVERSCAN
-                }
-                .blur(TILE_BLUR_RADIUS),
+            modifier = Modifier.fillMaxSize(),
         )
-        // A light veil, so a pale wash still carries the white mark and name.
+        // Clean Material 3 gradient scrim for text legibility — zero blur/glassmorphism.
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = TILE_VEIL_ALPHA)),
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.20f),
+                        0.55f to Color.Black.copy(alpha = 0.42f),
+                        1.0f to Color.Black.copy(alpha = 0.78f),
+                    ),
+                ),
         )
-        // The mark is centred in the room the name leaves above it, not in the
-        // whole tile, so it sits in the middle of what is actually empty.
         Column(Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
@@ -258,18 +260,24 @@ private fun StationTile(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_logo),
-                    contentDescription = null,
-                    tint = Color.White,
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth(TILE_LOGO_FRACTION)
-                        .aspectRatio(LOGO_ASPECT),
-                )
+                        .size(46.dp)
+                        .clip(ExpressivePolygons.Cookie.toShape())
+                        .background(scheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Radio,
+                        contentDescription = null,
+                        tint = scheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 textAlign = TextAlign.Center,
@@ -278,7 +286,7 @@ private fun StationTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
-                    .padding(bottom = 9.dp),
+                    .padding(bottom = 10.dp),
             )
         }
     }

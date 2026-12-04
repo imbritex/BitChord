@@ -52,8 +52,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1483,6 +1485,7 @@ private fun ContentDrawScope.sweepTo(
  * because it has a fourth state the others do not: a request in flight, which
  * takes the icon's place rather than sitting beside it.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TranslationToggleButton(
     state: LyricsTranslationUiState,
@@ -1491,22 +1494,26 @@ internal fun TranslationToggleButton(
     onClick: () -> Unit,
 ) {
     val active = showingTranslation || state is LyricsTranslationUiState.Loading
-    val chrome = LocalPlayerChrome.current
+    val scheme = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = if (active) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        label = "translateContainer",
+    )
     val tint = when {
-        !enabled || state is LyricsTranslationUiState.SameLanguage -> chromeWhite(0.42f)
-        active -> Color.White.copy(alpha = if (chrome) CHROME_FULL_ALPHA else 1f)
-        else -> chromeWhite(0.78f)
+        !enabled || state is LyricsTranslationUiState.SameLanguage -> scheme.onSurfaceVariant.copy(alpha = 0.45f)
+        active -> scheme.onPrimaryContainer
+        else -> scheme.onSurfaceVariant
     }
-    val discAlpha by animateFloatAsState(
-        targetValue = if (active) 0.34f else 0.18f,
-        label = "translateDisc",
+    val cornerRadius by animateDpAsState(
+        targetValue = if (active) 10.dp else 18.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "translateCorner",
     )
     Box(
         modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .additiveChrome(chrome)
-            .background(Color.White.copy(alpha = discAlpha))
+            .size(36.dp)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(containerColor)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
@@ -1516,10 +1523,9 @@ internal fun TranslationToggleButton(
         contentAlignment = Alignment.Center,
     ) {
         if (state is LyricsTranslationUiState.Loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
+            LoadingIndicator(
+                modifier = Modifier.size(20.dp),
                 color = tint,
-                strokeWidth = 1.7.dp,
             )
         } else {
             Icon(
@@ -1536,6 +1542,7 @@ internal fun TranslationToggleButton(
 }
 
 /** The left-hand companion to [TranslationToggleButton], producing Latin script. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun RomanizationToggleButton(
     state: LyricsTranslationUiState,
@@ -1544,22 +1551,26 @@ internal fun RomanizationToggleButton(
     onClick: () -> Unit,
 ) {
     val active = showingRomanization || state is LyricsTranslationUiState.Loading
-    val chrome = LocalPlayerChrome.current
+    val scheme = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = if (active) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        label = "romanizeContainer",
+    )
     val tint = when {
-        !enabled || state is LyricsTranslationUiState.SameLanguage -> chromeWhite(0.42f)
-        active -> Color.White.copy(alpha = if (chrome) CHROME_FULL_ALPHA else 1f)
-        else -> chromeWhite(0.78f)
+        !enabled || state is LyricsTranslationUiState.SameLanguage -> scheme.onSurfaceVariant.copy(alpha = 0.45f)
+        active -> scheme.onPrimaryContainer
+        else -> scheme.onSurfaceVariant
     }
-    val discAlpha by animateFloatAsState(
-        targetValue = if (active) 0.34f else 0.18f,
-        label = "romanizeDisc",
+    val cornerRadius by animateDpAsState(
+        targetValue = if (active) 10.dp else 18.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "romanizeCorner",
     )
     Box(
         modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .additiveChrome(chrome)
-            .background(Color.White.copy(alpha = discAlpha))
+            .size(36.dp)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(containerColor)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
@@ -1569,10 +1580,9 @@ internal fun RomanizationToggleButton(
         contentAlignment = Alignment.Center,
     ) {
         if (state is LyricsTranslationUiState.Loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
+            LoadingIndicator(
+                modifier = Modifier.size(20.dp),
                 color = tint,
-                strokeWidth = 1.7.dp,
             )
         } else {
             Icon(

@@ -40,7 +40,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.sin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.unit.Dp
@@ -94,17 +99,19 @@ fun ThinSlider(
      * unplayed bar so the mix is visible before it arrives.
      */
     transitionWindow: ClosedFloatingPointRange<Float>? = null,
-    idleHeight: Dp = 7.dp,
-    activeHeight: Dp = 12.dp,
+    idleHeight: Dp = 5.dp,
+    activeHeight: Dp = 8.dp,
     activeColor: Color = Color.White.copy(alpha = 0.92f),
     inactiveColor: Color = Color.White.copy(alpha = 0.26f),
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
     markerColor: Color = Color.White.copy(alpha = 0.5f),
+    /** Retained for caller compatibility; unused in pure M3E mode. */
+    @Suppress("UNUSED_PARAMETER") vibrant: Boolean = false,
     /**
-     * Colour-dodges the bar into what is behind it, as the player's glyphs
-     * are — see [vibrantChrome]. The colours are then the dodge's ink.
+     * When true, draws Material 3 Expressive's live animated sinusoidal wave along
+     * the played active track and smoothly flattens when paused or dragging.
      */
-    vibrant: Boolean = false,
+    wavy: Boolean = false,
 ) {
     var dragging by remember { mutableStateOf(false) }
     val height by animateDpAsState(
@@ -153,12 +160,36 @@ fun ThinSlider(
         animationSpec = tween(durationMillis = MORPH_MS, easing = FastOutSlowInEasing),
         label = "fillFactor",
     )
+    val waveEnabled = wavy && !dragging && !sheenVisible
+    val waveAmplitudeFraction by animateFloatAsState(
+        targetValue = if (waveEnabled) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "m3eWaveAmplitude",
+    )
+    val wavePhase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(waveEnabled) {
+        if (!waveEnabled) return@LaunchedEffect
+        var lastNs = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (lastNs != 0L) {
+                    val dt = ((now - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    wavePhase.floatValue = (wavePhase.floatValue + dt * WAVE_SPEED_RAD_PER_SEC) % (2f * PI.toFloat())
+                }
+                lastNs = now
+            }
+        }
+    }
+    val wavePath = remember { Path() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // Generous invisible touch target — the visible bar is only ~7dp.
-            .height(activeHeight + 22.dp)
+            // Generous invisible touch target — the visible bar is only ~5dp.
+            .height(activeHeight + 24.dp)
             // One gesture loop for both taps and drags. Two separate detectors
             // — a drag one plus a tap one — meant taps never landed: the drag
             // detector took the pointer and a tap has no drag to report.
@@ -190,23 +221,26 @@ fun ThinSlider(
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(24.dp)
-                .vibrantChrome(vibrant),
+                .height(26.dp),
         ) {
+            val centerY = size.height / 2f
             val trackH = height.toPx()
-            val trackTop = (size.height - trackH) / 2f
+            val trackTop = centerY - trackH / 2f
             val radius = CornerRadius(trackH / 2f)
-            val thumbWidth = (if (dragging) 5.dp else 4.dp).toPx()
-            val thumbHeight = (if (dragging) 22.dp else 16.dp).toPx()
-            val thumbGap = 5.dp.toPx()
+            val thumbWidth = (if (dragging) 5.5.dp else 4.dp).toPx()
+            val thumbHeight = (if (dragging) 24.dp else 18.dp).toPx()
+            val thumbGap = 5.5.dp.toPx()
 
             val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
             val base = value.coerceIn(0f, 1f)
             val fraction = base + (1f - base) * cover
-            val thumbCenterX = (size.width * fraction).coerceIn(thumbWidth / 2f, (size.width - thumbWidth / 2f).coerceAtLeast(thumbWidth / 2f))
+            val thumbCenterX = (size.width * fraction).coerceIn(
+                thumbWidth / 2f,
+                (size.width - thumbWidth / 2f).coerceAtLeast(thumbWidth / 2f),
+            )
             val showThumb = fillFactor > 0.15f && cover < 0.9f
 
-            // Unplayed track (with M3E gap after the vertical pill thumb)
+            // Unplayed straight track (with M3E gap after the vertical pill thumb)
             val inactiveStart = if (showThumb) (thumbCenterX + thumbWidth / 2f + thumbGap).coerceAtMost(size.width) else 0f
             val inactiveWidth = (size.width - inactiveStart).coerceAtLeast(0f)
             if (inactiveWidth > 0f) {
@@ -246,27 +280,59 @@ fun ThinSlider(
                     )
                 }
             }
-            // Played active track (with M3E gap before the vertical pill thumb)
+            // Played active track: live M3E sinusoidal wave while playing, smooth straight bar when paused/dragging
             val activeEnd = if (showThumb) {
                 (thumbCenterX - thumbWidth / 2f - thumbGap).coerceAtLeast(0f)
             } else {
                 size.width * fraction * fillFactor
             }
-            val filled = activeEnd * fillFactor
+            val filled = (activeEnd * fillFactor).coerceAtMost(size.width)
             val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
+            val playedColor = activeColor.copy(alpha = alpha)
             if (filled > 0f) {
-                drawRoundRect(
-                    color = activeColor.copy(alpha = alpha),
-                    topLeft = Offset(0f, trackTop),
-                    size = Size(filled.coerceAtMost(size.width), trackH),
-                    cornerRadius = radius,
-                )
+                val amp = WAVE_AMPLITUDE.toPx() * waveAmplitudeFraction
+                if (amp > 0.25f && filled > trackH) {
+                    val wavelengthPx = WAVE_LENGTH.toPx()
+                    val strokePx = trackH
+                    val startX = strokePx / 2f
+                    val endX = (filled - strokePx / 2f).coerceAtLeast(startX)
+                    val spanX = endX - startX
+                    val stepPx = 3f
+                    val steps = (spanX / stepPx).toInt().coerceAtLeast(2)
+                    val phase = wavePhase.floatValue
+                    wavePath.rewind()
+                    for (i in 0..steps) {
+                        val t = i.toFloat() / steps
+                        val x = startX + spanX * t
+                        // Taper smoothly at the very start and near the thumb so endpoints join cleanly
+                        val edgeFade = minOf(1f, minOf(x / (wavelengthPx * 0.4f), (endX - x) / (wavelengthPx * 0.35f) + 0.2f))
+                            .coerceIn(0f, 1f)
+                        val y = centerY + sin((x / wavelengthPx) * 2f * PI.toFloat() - phase) * amp * edgeFade
+                        if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                    }
+                    drawPath(
+                        path = wavePath,
+                        color = playedColor,
+                        style = Stroke(
+                            width = strokePx,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
+                } else {
+                    drawRoundRect(
+                        color = playedColor,
+                        topLeft = Offset(0f, trackTop),
+                        size = Size(filled, trackH),
+                        cornerRadius = radius,
+                    )
+                }
             }
             // Material 3 Expressive vertical pill handle
             if (showThumb) {
-                val thumbTop = (size.height - thumbHeight) / 2f
+                val thumbTop = centerY - thumbHeight / 2f
                 drawRoundRect(
-                    color = activeColor.copy(alpha = alpha * fillFactor),
+                    color = playedColor.copy(alpha = playedColor.alpha * fillFactor),
                     topLeft = Offset(thumbCenterX - thumbWidth / 2f, thumbTop),
                     size = Size(thumbWidth, thumbHeight),
                     cornerRadius = CornerRadius(thumbWidth / 2f),
@@ -297,6 +363,9 @@ fun ThinSlider(
 }
 
 private const val SHEEN_BAND_FRACTION = 0.34f
+private val WAVE_AMPLITUDE = 3.5.dp
+private val WAVE_LENGTH = 26.dp
+private const val WAVE_SPEED_RAD_PER_SEC = 5.5f
 
 /** Share of the Automix window each feathered end takes, before the limits below. */
 private const val WINDOW_FEATHER_SHARE = 0.4f

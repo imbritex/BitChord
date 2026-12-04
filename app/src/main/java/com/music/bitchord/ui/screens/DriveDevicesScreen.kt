@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
  * restoring is confirmed in the app's frosted alert, raised to
  * [com.music.bitchord.MainActivity] through [onConfirmRestore].
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DriveDevicesScreen(
     contentPadding: PaddingValues,
@@ -83,7 +85,7 @@ fun DriveDevicesScreen(
                 DriveBackup.Devices.Unknown, DriveBackup.Devices.Checking -> SettingsRow(
                     icon = SfIcons.Cloud,
                     title = stringResource(R.string.drive_devices_checking),
-                    trailing = { CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) },
+                    trailing = { LoadingIndicator(modifier = Modifier.size(22.dp)) },
                 )
                 is DriveBackup.Devices.Failed -> SettingsRow(
                     icon = SfIcons.ErrorOutline,
