@@ -145,27 +145,11 @@ fun <T : Any> HeldContextMenu(
         BackHandler(enabled = open, onBack = onDismiss)
     }
 
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
-    // Plain white or black at half strength, so the blur shows through as
-    // frost rather than the surface greys reading as a flat slab over it. With
-    // no blur behind there is nothing for that to frost, so the plate firms up
-    // to stay legible over the bare scrim.
-    val plate = (if (dark) Color.Black else Color.White).copy(alpha = if (reduceDynamicBlur) 0.85f else 0.5f)
-    val hairline = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
-    // The scrim does less work when the blur is there to push the page back,
-    // and more when it is the only thing doing it.
-    val scrimColor = when {
-        reduceDynamicBlur && dark -> Color.Black.copy(alpha = 0.62f)
-        reduceDynamicBlur -> Color.Black.copy(alpha = 0.36f)
-        dark -> Color.Black.copy(alpha = 0.30f)
-        else -> Color.Black.copy(alpha = 0.10f)
-    }
+    val scheme = MaterialTheme.colorScheme
+    val plate = scheme.surfaceContainerHighest
+    val scrimColor = scheme.scrim.copy(alpha = 0.48f)
     val cardShape = RoundedCornerShape(CARD_RADIUS)
     val platePadding = 8.dp
-    // The picture's corners run parallel to the plate's. It is taken inside
-    // whatever clip the item had, so a card rounded by a parent comes up
-    // square — and a square on a rounded plate reads as cut out of it.
     val pictureShape = RoundedCornerShape(CARD_RADIUS - platePadding)
 
     val insets = WindowInsets.safeDrawing
@@ -180,24 +164,10 @@ fun <T : Any> HeldContextMenu(
             // second tap on a row mid-exit would run its action twice.
             .then(if (open) Modifier else Modifier.pointerInput(Unit) { swallowAll() }),
         content = {
-            // The page, pushed back. One alpha fades the whole of it rather
-            // than a blur radius being animated per frame.
             val backdropAlpha = { progress.value.coerceIn(0f, 1f) }
             Spacer(
                 Modifier
                     .fillMaxSize()
-                    .then(
-                        if (reduceDynamicBlur) {
-                            Modifier
-                        } else {
-                            Modifier.optimizedHazeEffect(
-                                state = hazeState,
-                                style = HazeMaterials.ultraThin(MaterialTheme.colorScheme.background),
-                            ) {
-                                alpha = backdropAlpha()
-                            }
-                        },
-                    )
                     .graphicsLayer { alpha = backdropAlpha() }
                     .background(scrimColor)
                     .clickable(
@@ -207,15 +177,13 @@ fun <T : Any> HeldContextMenu(
                         onClick = onDismiss,
                     ),
             )
-            // The held item, on its plate. Sized by the layout below to the
-            // item's own bounds plus the plate's margin.
+            // The held item on a Material 3 Expressive elevated tonal container.
             Box(
                 Modifier
-                    .then(if (reduceMotion) Modifier else Modifier.shadow(20.dp, cardShape, clip = false))
+                    .then(if (reduceMotion) Modifier else Modifier.shadow(10.dp, cardShape, clip = false))
                     .pointerInput(Unit) {}
                     .clip(cardShape)
                     .background(plate)
-                    .border(0.5.dp, hairline, cardShape)
                     .then(
                         if (onPreviewClick != null) {
                             Modifier.clickable(enabled = open) { onPreviewClick(menuItem) }
@@ -239,17 +207,11 @@ fun <T : Any> HeldContextMenu(
             }
             Column(
                 Modifier
-                    // Taps between rows land on the menu, not the scrim under it.
                     .pointerInput(Unit) {}
-                    // The same frosted plate the held item sits on, so the
-                    // item and its menu read as one thing lifted off the page.
-                    .iosMenuPanel(fillOverride = plate, rimOverride = hairline)
+                    .iosMenuPanel()
                     .padding(vertical = 8.dp),
             ) {
-                // Added onto the plate, on a dark one only: see [IosMenuPopover].
-                Column(Modifier.additiveChrome(dark && !plain)) {
-                    actions(menuItem)
-                }
+                actions(menuItem)
             }
         },
     ) { measurables, constraints ->

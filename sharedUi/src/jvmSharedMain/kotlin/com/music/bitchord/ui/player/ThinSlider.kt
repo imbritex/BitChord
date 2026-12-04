@@ -36,6 +36,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -189,20 +190,34 @@ fun ThinSlider(
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(height)
+                .height(24.dp)
                 .vibrantChrome(vibrant),
         ) {
-            val radius = CornerRadius(size.height / 2f)
-            drawRoundRect(color = inactiveColor, cornerRadius = radius)
-            // Between the two track colours, and drawn *under* the played fill:
-            // once the playhead reaches the window the transition is no longer
-            // upcoming, and the ordinary progress colour taking it over is what
-            // says so.
-            //
-            // Feathered at both ends rather than drawn as a capsule of its own:
-            // a blend has no hard edge in time, so the marker shouldn't either.
-            // It is painted across the bar's own capsule, so its ends dissolve
-            // into the track instead of sitting on it as a second pill.
+            val trackH = height.toPx()
+            val trackTop = (size.height - trackH) / 2f
+            val radius = CornerRadius(trackH / 2f)
+            val thumbWidth = (if (dragging) 5.dp else 4.dp).toPx()
+            val thumbHeight = (if (dragging) 22.dp else 16.dp).toPx()
+            val thumbGap = 5.dp.toPx()
+
+            val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
+            val base = value.coerceIn(0f, 1f)
+            val fraction = base + (1f - base) * cover
+            val thumbCenterX = (size.width * fraction).coerceIn(thumbWidth / 2f, (size.width - thumbWidth / 2f).coerceAtLeast(thumbWidth / 2f))
+            val showThumb = fillFactor > 0.15f && cover < 0.9f
+
+            // Unplayed track (with M3E gap after the vertical pill thumb)
+            val inactiveStart = if (showThumb) (thumbCenterX + thumbWidth / 2f + thumbGap).coerceAtMost(size.width) else 0f
+            val inactiveWidth = (size.width - inactiveStart).coerceAtLeast(0f)
+            if (inactiveWidth > 0f) {
+                drawRoundRect(
+                    color = inactiveColor,
+                    topLeft = Offset(inactiveStart, trackTop),
+                    size = Size(inactiveWidth, trackH),
+                    cornerRadius = radius,
+                )
+            }
+            // Upcoming Automix transition window painted over the track
             shownWindow?.takeIf { windowAlpha > 0f }?.let { window ->
                 val from = size.width * window.start.coerceIn(0f, 1f)
                 val to = size.width * window.endInclusive.coerceIn(0f, 1f)
@@ -213,9 +228,6 @@ fun ThinSlider(
                         .coerceAtMost(span / 2f)
                     val f = feather / span
                     val full = markerColor.alpha * windowAlpha
-                    // Smoothstep down each feather: no slope break where the
-                    // ramp meets the flat middle, so there is no line for the
-                    // eye to catch at either end.
                     val ramp = (0..WINDOW_FEATHER_STEPS).map { step ->
                         val t = step / WINDOW_FEATHER_STEPS.toFloat()
                         t to markerColor.copy(alpha = full * t * t * (3f - 2f * t))
@@ -228,34 +240,36 @@ fun ThinSlider(
                             startX = from,
                             endX = to,
                         ),
-                        size = size,
+                        topLeft = Offset(0f, trackTop),
+                        size = Size(size.width, trackH),
                         cornerRadius = radius,
                     )
                 }
             }
-            // While a blend runs the whole bar is the fill, outgoing song and
-            // incoming alike, and it is the fill's opacity that carries the mix:
-            // brightest on each beat, easing down between them over the unplayed
-            // track colour. A drag in progress always shows the finger.
-            val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
-            val base = value.coerceIn(0f, 1f)
-            val fraction = base + (1f - base) * cover
-            // Scaled by [fillFactor]: retracted to nothing while the sheen
-            // runs (two white signals on one bar would read as progress
-            // fighting the wait) and slid back in when the switch lands. The
-            // capsule's minimum width rides the same factor, so the nub at
-            // zero progress retires with the fill instead of sitting as a
-            // dot under the sheen.
-            val filled = size.width * fraction * fillFactor
+            // Played active track (with M3E gap before the vertical pill thumb)
+            val activeEnd = if (showThumb) {
+                (thumbCenterX - thumbWidth / 2f - thumbGap).coerceAtLeast(0f)
+            } else {
+                size.width * fraction * fillFactor
+            }
+            val filled = activeEnd * fillFactor
+            val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
             if (filled > 0f) {
-                val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
                 drawRoundRect(
                     color = activeColor.copy(alpha = alpha),
-                    size = Size(
-                        filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width),
-                        size.height,
-                    ),
+                    topLeft = Offset(0f, trackTop),
+                    size = Size(filled.coerceAtMost(size.width), trackH),
                     cornerRadius = radius,
+                )
+            }
+            // Material 3 Expressive vertical pill handle
+            if (showThumb) {
+                val thumbTop = (size.height - thumbHeight) / 2f
+                drawRoundRect(
+                    color = activeColor.copy(alpha = alpha * fillFactor),
+                    topLeft = Offset(thumbCenterX - thumbWidth / 2f, thumbTop),
+                    size = Size(thumbWidth, thumbHeight),
+                    cornerRadius = CornerRadius(thumbWidth / 2f),
                 )
             }
         }

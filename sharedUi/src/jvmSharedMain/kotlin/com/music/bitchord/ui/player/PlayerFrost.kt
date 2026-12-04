@@ -1,7 +1,7 @@
 package com.music.bitchord.ui.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -122,41 +122,20 @@ internal fun FrostedPlayerFrame(
 private const val FROST_RELEASE_DELAY_MS = 400L
 
 /**
- * The ⋯ menu's and the drawers' panel, in [shape], for anything that should read
- * as the same material: flat with reduced blur on; over [LocalPlayerFrost]'s
- * still where this is one of the player's overlays; otherwise the same frost
- * blurred live off [hazeState] — which is what a bar inside the player gets,
- * since a still would freeze the list scrolling under it.
+ * Pure Material 3 Expressive elevated tonal container for player drawers and popups.
  */
 @Composable
 fun Modifier.playerMenuSurface(
     shape: Shape,
-    hazeState: HazeState?,
-    /** How much of the charcoal slab covers the frost. */
-    slabAlpha: Float = MENU_FROST_ALPHA,
-): Modifier {
-    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val frost = LocalPlayerFrost.current
-    return clip(shape).then(
-        when {
-            reduceDynamicBlur || (frost == null && hazeState == null) -> Modifier.background(MenuFrostDark)
-            frost != null -> with(frost) { Modifier.frostPanel(shape, MenuFrostDark.copy(alpha = slabAlpha)) }
-            else -> Modifier.liveMenuFrost(hazeState!!, MenuFrostDark, slabAlpha)
-        },
-    )
-}
+    @Suppress("UNUSED_PARAMETER") hazeState: HazeState?,
+    @Suppress("UNUSED_PARAMETER") slabAlpha: Float = MENU_FROST_ALPHA,
+): Modifier = clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
 
 /**
- * The ⋯ menu's own panel — its thinner slab and hairline rim — for the bars laid
- * over the player's lists: the queue's selection bar and Undo notice, and the
- * share-lyrics bar. Blurs every source under it, since each sits inside the
- * player's own (see [liveMenuFrost]); without that it drew nothing at all.
+ * Pure Material 3 Expressive floating bar surface for player overlays.
  */
 @Composable
-fun Modifier.playerBarSurface(shape: Shape, hazeState: HazeState?): Modifier {
-    val plain by PlayerSettings.disableBlendEffects.collectAsStateWithLifecycle()
-    // Thinner than the menu's 60%: the menu's frost also draws the colour up 1.8×,
-    // which haze can't, so the same slab here reads as near-solid charcoal.
-    return playerMenuSurface(shape, hazeState, slabAlpha = if (plain) 0.70f else 0.45f)
-        .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
-}
+fun Modifier.playerBarSurface(
+    shape: Shape,
+    @Suppress("UNUSED_PARAMETER") hazeState: HazeState?,
+): Modifier = clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)

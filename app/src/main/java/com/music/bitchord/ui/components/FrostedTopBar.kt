@@ -34,11 +34,12 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material.icons.Icons
 import com.music.bitchord.ui.icons.SfIcons
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -450,13 +451,14 @@ private fun ActionsRow(modifier: Modifier, content: @Composable () -> Unit) {
  */
 @Composable
 private fun AccessoryPill(content: @Composable () -> Unit) {
-    val shape = remember { SquirclePillShape() }
+    val shape = CircleShape
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(TOP_CONTROL_SIZE)
+            .shadow(elevation = 2.dp, shape = shape, clip = false)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         CompositionLocalProvider(LocalSearchFieldOnSurface provides true, content = content)
     }
@@ -483,34 +485,15 @@ private fun Modifier.artworkActionEdgePadding(): Modifier = layout { measurable,
     }
 }
 
-/** The navbar's exact material choice, reusable by every floating top control. */
-@OptIn(ExperimentalHazeMaterialsApi::class)
+/** Pure Material 3 Expressive tonal surface for floating top controls. */
 @Composable
 private fun artworkPageSurface(
     shape: CornerBasedShape,
-    hazeState: HazeState?,
-): Modifier {
-    val container = MaterialTheme.colorScheme.surface
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-
-    return Modifier
-        .clip(shape)
-        .then(
-            when {
-                useLiquidGlass -> Modifier.liquidGlass(shape)
-                reduceDynamicBlur || hazeState == null -> Modifier.background(container)
-                else -> Modifier.optimizedHazeEffect(
-                    state = hazeState,
-                    style = HazeMaterials.regular(container),
-                )
-            },
-        )
-        // Keep the same explicit hairline as FloatingBottomBar. Liquid glass
-        // also has its refractive highlight, but the navbar retains this edge
-        // so these surfaces do as well.
-        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
-}
+    @Suppress("UNUSED_PARAMETER") hazeState: HazeState?,
+): Modifier = Modifier
+    .shadow(elevation = 2.dp, shape = shape, clip = false)
+    .clip(shape)
+    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
 
 /**
  * The account affordance at the right end of the bar.
@@ -599,6 +582,7 @@ fun TopBarAccountButton(
  * Laid out at zero height, so the bar keeps its size and the puck overhangs
  * the content without taking any touches from it.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RefreshPuck(refreshing: Boolean, pullFraction: () -> Float, modifier: Modifier = Modifier) {
     val currentFraction by rememberUpdatedState(pullFraction)
@@ -621,36 +605,25 @@ private fun RefreshPuck(refreshing: Boolean, pullFraction: () -> Float, modifier
             modifier = Modifier
                 .graphicsLayer {
                     val f = currentFraction().coerceIn(0f, 2f)
-                    // Past the threshold the puck keeps following, but
-                    // reluctantly, like the list under it.
                     val eased = if (f <= 1f) f else 1f + (f - 1f) * 0.35f
                     translationY = travel * eased - PUCK_SIZE.toPx()
                     alpha = (f * 3f).coerceAtMost(1f)
                 }
-                .shadow(6.dp, CircleShape)
-                .size(PUCK_SIZE)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                .shadow(4.dp, CircleShape, clip = false),
             contentAlignment = Alignment.Center,
         ) {
-            val indicatorModifier = Modifier.size(22.dp)
             if (refreshing) {
-                CircularProgressIndicator(
-                    modifier = indicatorModifier,
-                    color = MaterialTheme.colorScheme.primary,
-                    strokeWidth = 2.5.dp,
-                    strokeCap = StrokeCap.Round,
+                ContainedLoadingIndicator(
+                    modifier = Modifier.size(PUCK_SIZE),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             } else {
-                CircularProgressIndicator(
-                    progress = { (currentFraction() * 0.8f).coerceIn(0f, 0.8f) },
-                    modifier = indicatorModifier.graphicsLayer {
-                        rotationZ = currentFraction().coerceIn(0f, 2f) * 180f
-                    },
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color.Transparent,
-                    strokeWidth = 2.5.dp,
-                    strokeCap = StrokeCap.Round,
-                    gapSize = 0.dp,
+                ContainedLoadingIndicator(
+                    progress = { currentFraction().coerceIn(0f, 1f) },
+                    modifier = Modifier.size(PUCK_SIZE),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
         }

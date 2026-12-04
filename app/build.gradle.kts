@@ -296,20 +296,17 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":sharedUi"))
 
-    // ---- Compose (Material 3) ----
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    // ---- Compose (Material 3 Expressive) ----
+    val composeBom = platform("androidx.compose:compose-bom:2026.02.00")
     implementation(composeBom)
-    // Pinned above the BOM's 1.7.6: [IosOverscroll] uses OverscrollFactory,
-    // which that version doesn't have. Newer foundation alongside the BOM's
-    // older ui/material3 is a combination Compose supports deliberately —
-    // foundation depends on ui, not the reverse — and this exact pairing was
-    // already in effect (foundation was reaching 1.10.0 transitively through
-    // the liquid-glass library before that dependency was removed).
-    implementation("androidx.compose.foundation:foundation:1.10.0")
+    implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
+    // Material 3 Expressive (1.5.0-alpha08 matches sharedUi's CMP material3 1.10.0-alpha05
+    // and stays compatible with AGP 8.10.1 / Compose 1.10.3).
+    implementation("androidx.compose.material3:material3:1.5.0-alpha08")
+    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.navigation:navigation-compose:2.8.5")
@@ -359,13 +356,6 @@ dependencies {
     // Title logos are PNG, but artist signatures are usually SVG — without
     // this Coil can't decode them (see ArtistSignatureRepository).
     implementation("io.coil-kt.coil3:coil-svg:3.0.4")
-    // SF Symbols as Compose vectors, for the iOS-style settings and menus (as Convx uses).
-    // Without its own dependencies: it asks for Compose 1.12, which needs a newer Android
-    // Gradle plugin than this build, and the plain ImageVectors used here need nothing
-    // the app's own Compose doesn't already have.
-    implementation("com.github.cosmictaserdev-creator.Jetpack_SF_Symbols:sfsymbols-android:1.1.1") {
-        isTransitive = false
-    }
     implementation("androidx.palette:palette-ktx:1.0.0")
 
     // ---- Frosted glass / progressive blur (Telegram-style bars) ----

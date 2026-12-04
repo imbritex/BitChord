@@ -126,14 +126,11 @@ class ContinuousCornerShape(
 }
 
 /**
- * The same corners as this shape, cut continuous — see [ContinuousCornerShape].
- * A [SquirclePillShape] is already as continuous as it is meant to be.
+ * Pure Material 3 Expressive uses clean circular corners rather than Apple
+ * squircle paths, so this returns the shape unchanged.
  */
-fun CornerBasedShape.continuous(smoothing: Float = GLASS_CORNER_SMOOTHING): CornerBasedShape =
-    when (this) {
-        is ContinuousCornerShape, is SquirclePillShape -> this
-        else -> ContinuousCornerShape(topStart, topEnd, bottomEnd, bottomStart, smoothing)
-    }
+@Suppress("UNUSED_PARAMETER")
+fun CornerBasedShape.continuous(smoothing: Float = GLASS_CORNER_SMOOTHING): CornerBasedShape = this
 
 /**
  * Apple's corner smoothing, as the share of each corner's turn given over to the

@@ -727,10 +727,10 @@ internal fun ellipsised(text: String, paint: Paint, width: Float): String {
  * missing font resource a slightly plainer picture rather than a crash on the
  * share button.
  */
-internal class Fonts(context: Context) {
-    private val heavy = font(context, R.font.sf_pro_display_heavy) ?: Typeface.DEFAULT_BOLD
-    private val semibold = font(context, R.font.sf_pro_display_semibold) ?: Typeface.DEFAULT_BOLD
-    private val regular = font(context, R.font.sf_pro_display_regular) ?: Typeface.DEFAULT
+internal class Fonts(@Suppress("UNUSED_PARAMETER") context: Context) {
+    private val heavy = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    private val semibold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    private val regular = Typeface.SANS_SERIF
 
     fun heading(size: Float, color: Int) = paint(heavy, size, color)
 

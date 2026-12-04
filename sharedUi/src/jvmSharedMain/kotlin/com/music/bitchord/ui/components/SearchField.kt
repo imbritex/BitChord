@@ -78,10 +78,10 @@ fun SearchField(
                 if (LocalSearchFieldOnSurface.current) {
                     Modifier.fillMaxHeight()
                 } else {
-                    // Fixed height prevents the row from growing when text is entered
+                    // Material 3 Expressive full-pill tonal search bar.
                     Modifier
-                        .height(46.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                        .height(52.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch
