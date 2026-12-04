@@ -193,7 +193,7 @@ fun PlayerSkipGlyph(
         tint = tint,
         modifier = modifier.drawWithContent {
             translate(left = nudgeX) {
-                drawContent()
+                this@drawWithContent.drawContent()
             }
         },
     )
