@@ -2913,6 +2913,10 @@ private fun BitChordApp(
             lyricsUnavailable = lyricsChecked && lyrics.isNullOrEmpty(),
             lyricsOffsetOpen = showLyricsOffset,
             onDismissLyricsOffset = { showLyricsOffset = false },
+            isLocalOrDownloaded = song.localUri != null || Downloads.saved.value.containsKey(song.videoId),
+            onSaveCustomLyrics = { raw -> viewModel.saveCustomLyrics(song.videoId, raw) },
+            onClearCustomLyrics = { viewModel.clearCustomLyrics(song.videoId) },
+            onSearchOnlineLyrics = viewModel::searchOnlineLyrics,
             onListenTogether = {
                 // The player is a sheet over the page, so it has to come down
                 // for the page to be read at all.
@@ -3592,6 +3596,8 @@ private fun BitChordApp(
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
+                                profilePhotoUrl = account?.thumbnailUrl,
+                                onProfileClick = { navigator.push(AppRoute.Settings) },
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(
@@ -4837,6 +4843,50 @@ private fun BitChordApp(
                 // drops it for a local file via `isOffline`, this catches
                 // the rest.
                 onShare = share.takeIf { song.videoId.isNotBlank() },
+                onStartParty = if (fromPlayer && !fromQueue) {
+                    {
+                        songActions = null
+                        val sharePartyCode: (String) -> Unit = { partyCode ->
+                            val host = ListenTogether.activePartyServerBase()
+                            val inviteUrl = if (host == null || host == ListenTogether.defaultServer) {
+                                JamInviteLink.url(partyCode, null)
+                            } else {
+                                JamInviteLink.url(partyCode, host)
+                            }
+                            val msg = inviteUrl +
+                                System.lineSeparator() + System.lineSeparator() +
+                                context.getString(R.string.listen_together_share_text, partyCode)
+                            context.startActivity(
+                                Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, msg)
+                                    },
+                                    "Compartir fiesta",
+                                ),
+                            )
+                        }
+                        val existingCode = ListenTogether.state.value.code
+                        if (existingCode != null) {
+                            sharePartyCode(existingCode)
+                        } else {
+                            Toast.makeText(context, "Creando fiesta...", Toast.LENGTH_SHORT).show()
+                            scope.launch {
+                                ListenTogether.createParty()
+                                    .onSuccess { newCode -> sharePartyCode(newCode) }
+                                    .onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            err.message ?: "No se pudo crear la fiesta",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
                 onCopyLog = if (fromPlayer && !fromQueue) {
                     {
                         songActions = null

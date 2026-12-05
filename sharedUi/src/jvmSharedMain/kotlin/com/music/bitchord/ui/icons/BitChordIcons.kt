@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
@@ -56,6 +58,8 @@ object BitChordIcons {
     val HeartFilled: ImageVector get() = Icons.Rounded.Favorite
     val Star: ImageVector get() = Icons.Rounded.StarOutline
     val StarFilled: ImageVector get() = Icons.Rounded.Star
+    val ThumbUp: ImageVector get() = Icons.Rounded.ThumbUp
+    val ThumbUpOutline: ImageVector get() = Icons.Rounded.ThumbUpOffAlt
     val Plus: ImageVector get() = Icons.Rounded.Add
     val Check: ImageVector get() = Icons.Rounded.Check
     val Download: ImageVector get() = Icons.Rounded.Download

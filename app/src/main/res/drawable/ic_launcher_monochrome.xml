@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Clean monochrome M emblem for Android 13+ Material You themed icons -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34.5,71.5 C32.6,71.5 31.0,69.9 31.0,68.0 L31.0,43.5 C31.0,40.6 34.4,39.0 36.7,40.8 L54.0,54.2 L71.3,40.8 C73.6,39.0 77.0,40.6 77.0,43.5 L77.0,68.0 C77.0,69.9 75.4,71.5 73.5,71.5 C71.6,71.5 70.0,69.9 70.0,68.0 L70.0,50.5 L56.2,61.2 C54.9,62.2 53.1,62.2 51.8,61.2 L38.0,50.5 L38.0,68.0 C38.0,69.9 36.4,71.5 34.5,71.5 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,37.0 C56.2,37.0 58.0,38.8 58.0,41.0 C58.0,43.2 56.2,45.0 54,45.0 C51.8,45.0 50.0,43.2 50.0,41.0 C50.0,38.8 51.8,37.0 54,37.0 Z" />
+</vector>

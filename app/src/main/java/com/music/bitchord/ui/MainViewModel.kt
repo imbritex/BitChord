@@ -34,6 +34,7 @@ import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTrack
+import com.music.bitchord.data.lyrics.CustomLyricsStore
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
@@ -434,15 +435,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _lyricsChecked.value = false
         lyricsJob = viewModelScope.launch {
-            // The file first, and without the duration gate below: a length is
-            // only needed to *match* a track against a stranger's database, and
-            // nothing is being matched here — these lyrics were written into
-            // this exact file, for this exact recording.
-            // Plain words from the file: shown at once, but they only stand in
-            // until a source answers with timing. Most taggers store lyrics
-            // untimed (an MP3's USLT nearly always is), and ending the lookup
-            // on them would cost every such file the synced lyrics it got
-            // before the file's own words were read at all.
+            // User-authored / manually synchronized local lyrics always take highest priority.
+            CustomLyricsStore.loadLines(getApplication(), videoId)?.let { custom ->
+                _lyrics.value = custom
+                _lyricsSource.value = null
+                _lyricsChecked.value = true
+                return@launch
+            }
             var embeddedPlain: List<LyricLine>? = null
             if (localUri != null) {
                 EmbeddedLyrics.forUri(getApplication(), localUri)?.let { embedded ->
@@ -489,6 +488,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Selects a provider from the player drawer. Completed hits are applied
      * from memory; misses are inert; only an untouched provider goes online.
      */
+    /**
+     * Saves user-authored or manually synchronized lyrics for the active song
+     * and displays them immediately in the player.
+     */
+    fun saveCustomLyrics(videoId: String, rawLrc: String) {
+        viewModelScope.launch {
+            CustomLyricsStore.save(getApplication(), videoId, rawLrc)
+            val parsed = CustomLyricsStore.parseLines(rawLrc)
+            _lyrics.value = parsed
+            _lyricsSource.value = null
+            _lyricsChecked.value = true
+        }
+    }
+
+    /** Clears saved custom lyrics for [videoId] and triggers a fresh online lookup. */
+    fun clearCustomLyrics(videoId: String) {
+        viewModelScope.launch {
+            CustomLyricsStore.delete(getApplication(), videoId)
+            searchOnlineLyrics()
+        }
+    }
+
+    /** Forces an online lyrics search across all enabled providers for the current track. */
+    fun searchOnlineLyrics() {
+        val request = currentLyricsRequest ?: return
+        val sources = AppSettings.lyricsSources.value
+        if (sources.isEmpty()) return
+        lyricsGeneration += 1
+        val generation = lyricsGeneration
+        selectedLyricsSource = null
+        manualLyricsJobs.values.forEach(Job::cancel)
+        manualLyricsJobs.clear()
+        lyricsProviderResults.clear()
+        _lyricsProviderStates.value =
+            LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
+        _lyricsChecked.value = false
+        lyricsJob?.cancel()
+        lyricsJob = viewModelScope.launch {
+            val found = LyricsRepository.lyrics(
+                request.videoId, request.title, request.artist, request.durationMs, request.album,
+                sources, AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
+                onSourceStarted = { source -> providerStarted(generation, source) },
+                onSourceResult = { source, result -> providerFinished(generation, source, result) },
+                onSourceCancelled = { source -> providerCancelled(generation, source) },
+            )
+            val picked = selectedLyricsSource?.let(lyricsProviderResults::get) ?: found
+            _lyrics.value = picked?.lines
+            _lyricsSource.value = picked?.source
+            _lyricsChecked.value = true
+        }
+    }
+
     fun selectLyricsProvider(source: LyricsSource) {
         val request = currentLyricsRequest ?: return
         when (_lyricsProviderStates.value[source]) {

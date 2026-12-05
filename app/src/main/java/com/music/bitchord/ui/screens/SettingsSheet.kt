@@ -312,6 +312,7 @@ fun SettingsScreen(
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
     val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
     val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
+    val downloadFolderUri by AppSettings.downloadFolderUri.collectAsStateWithLifecycle()
     val highPerformanceMode by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
     val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
     val currentDisplay = LocalView.current.display
@@ -379,6 +380,19 @@ fun SettingsScreen(
             )
         }
         AppSettings.setLocalMusicFolderUri(folder.toString())
+    }
+    val downloadFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { folder ->
+        if (folder == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                folder,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        AppSettings.setDownloadFolderUri(folder.toString())
+        AppSettings.setExportDownloads(true)
     }
 
     /**
@@ -650,8 +664,29 @@ fun SettingsScreen(
                     title = exportDownloadsTitle,
                     checked = exportDownloads,
                     onCheckedChange = AppSettings::setExportDownloads,
-                    subtitle = "Music/BitChord".takeIf { exportDownloads },
+                    subtitle = (LocalMediaRepository.selectedFolderLabel(downloadFolderUri) ?: "Music/Muay")
+                        .takeIf { exportDownloads || downloadFolderUri.isNotBlank() },
                 )
+            }
+            val customDownloadFolderTitle = "Carpeta de descargas"
+            row(customDownloadFolderTitle, "folder", "carpeta", "local", "storage") {
+                SettingsRow(
+                    icon = SfIcons.Folder,
+                    title = customDownloadFolderTitle,
+                    subtitle = LocalMediaRepository.selectedFolderLabel(downloadFolderUri)
+                        ?: "Predeterminada (Music/Muay)",
+                    onClick = { downloadFolderPicker.launch(null) },
+                )
+            }
+            if (downloadFolderUri.isNotBlank()) {
+                row("Restablecer carpeta de descargas", "folder", "reset") {
+                    SettingsRow(
+                        icon = SfIcons.Cached,
+                        title = "Usar carpeta predeterminada",
+                        subtitle = "Volver a guardar descargas en Music/Muay",
+                        onClick = { AppSettings.setDownloadFolderUri("") },
+                    )
+                }
             }
             val syncPlaylistsTitle = stringResource(R.string.sync_downloaded_playlists)
             row(syncPlaylistsTitle, "playlist", "new songs", "background", "automatic") {
@@ -1895,39 +1930,15 @@ fun SettingsScreen(
         // The version line is the page's colophon, not a setting: it belongs to
         // the whole list, so it goes when the list is narrowed to a few rows.
         if (section == null && searchQuery.isBlank()) {
-        Text(
-            text = buildAnnotatedString {
-                append("bitchord $version  ")
-                val linkStyles = TextLinkStyles(
-                    style = SpanStyle(
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                    ),
-                )
-                withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx/BitChord", linkStyles)) {
-                    append("GitHub")
-                }
-                append("  ")
-                withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
-                    append("Developer")
-                }
-                append("  ")
-                withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
-                    append("Discord")
-                }
-                append("  ")
-                withLink(LinkAnnotation.Url("https://bitchord.kushagrasingh.in/", linkStyles)) {
-                    append("Website")
-                }
-                append("\n~YouTube Music & Listen Together Backend")
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 24.dp, bottom = 8.dp),
-        )
+            Text(
+                text = "Muay $version",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 24.dp, bottom = 12.dp),
+            )
         }
     }
 
@@ -2711,6 +2722,7 @@ private fun SubtitleWithAction(
  * [iconContent] takes the glyph's place outright — the account row's avatar —
  * and wins over both.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SettingsRow(
     icon: ImageVector? = null,
@@ -2725,12 +2737,29 @@ internal fun SettingsRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val shapeBucket = (title.hashCode() and Int.MAX_VALUE) % 3
+    val badgeShape = when (shapeBucket) {
+        0 -> ExpressivePolygons.Cookie.toShape()
+        1 -> ExpressivePolygons.Clover.toShape()
+        else -> CircleShape
+    }
+    val badgeContainer = when (shapeBucket) {
+        0 -> scheme.primaryContainer
+        1 -> scheme.secondaryContainer
+        else -> scheme.tertiaryContainer
+    }
+    val badgeTint = when (shapeBucket) {
+        0 -> scheme.onPrimaryContainer
+        1 -> scheme.onSecondaryContainer
+        else -> scheme.onTertiaryContainer
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .alpha(if (enabled) 1f else 0.45f)
-            .heightIn(min = 52.dp)
+            .heightIn(min = 58.dp)
             .padding(horizontal = ROW_INSET, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2739,31 +2768,31 @@ internal fun SettingsRow(
         } else if (iconPainter != null) {
             Box(
                 modifier = Modifier
-                    .size(ICON_CONTAINER_SIZE)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .size(40.dp)
+                    .clip(badgeShape)
+                    .background(badgeContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = iconPainter,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(ICON_SIZE),
+                    tint = badgeTint,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         } else if (icon != null) {
             Box(
                 modifier = Modifier
-                    .size(ICON_CONTAINER_SIZE)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .size(40.dp)
+                    .clip(badgeShape)
+                    .background(badgeContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(ICON_SIZE),
+                    tint = badgeTint,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

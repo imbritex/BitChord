@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.settings.AppSettings
@@ -56,10 +57,34 @@ object DownloadStore {
 
     private const val TAG = "BitChord"
 
-    /** The subfolder of Music that everything lands in. */
-    const val FOLDER = "BitChord"
+    /** The subfolder of Music that everything lands in by default. */
+    const val FOLDER = "Muay"
 
     private val relativePath = "${Environment.DIRECTORY_MUSIC}/$FOLDER"
+
+    private fun customTreeUri(): Uri? =
+        AppSettings.downloadFolderUri.value.takeIf { it.isNotBlank() }?.let(Uri::parse)
+
+    private fun safExisting(context: Context, treeUri: Uri, name: String): Uri? = runCatching {
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, treeDocId)
+        context.contentResolver.query(
+            childrenUri,
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                if (nameCol >= 0 && idCol >= 0 && cursor.getString(nameCol) == name) {
+                    return@use DocumentsContract.buildDocumentUriUsingTree(treeUri, cursor.getString(idCol))
+                }
+            }
+            null
+        }
+    }.getOrNull()
 
     /**
      * Whether saving needs `WRITE_EXTERNAL_STORAGE` asked for at runtime.
@@ -263,14 +288,18 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
      * taps download twice gets two copies rather than being told they already
      * have one.
      */
-    fun existing(context: Context, name: String): Uri? =
-        if (!AppSettings.exportDownloads.value) {
+    fun existing(context: Context, name: String): Uri? {
+        customTreeUri()?.let { tree ->
+            return safExisting(context, tree, name)
+        }
+        return if (!AppSettings.exportDownloads.value) {
             privateFile(context, name).takeIf { it.exists() }?.let(Uri::fromFile)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             mediaStoreEntry(context, name)
         } else {
             legacyFile(name).takeIf { it.exists() }?.let(Uri::fromFile)
         }
+    }
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun mediaStoreEntry(context: Context, name: String): Uri? = runCatching {
@@ -311,6 +340,8 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
                     file.parentFile?.deleteRecursively() == true
                 } else file.delete()
             } == true
+        } else if (DocumentsContract.isDocumentUri(context, uri)) {
+            DocumentsContract.deleteDocument(context.contentResolver, uri)
         } else {
             context.contentResolver.delete(uri, null, null) > 0
         }
@@ -333,6 +364,8 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
         private val part: File?,
         /** Set on the legacy path only: what [part] is renamed to. */
         private val target: File?,
+        /** True when written directly into a user-selected SAF folder tree. */
+        private val isSafDocument: Boolean = false,
     ) {
         internal var releaseReservation: (() -> Unit)? = null
         private var reservationReleased = false
@@ -373,6 +406,9 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
                 )
                 return Uri.fromFile(target)
             }
+            if (isSafDocument) {
+                return uri
+            }
             context.contentResolver.update(
                 uri,
                 ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
@@ -385,7 +421,15 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
         fun abort() {
             try {
                 part?.delete()
-                if (part == null) runCatching { context.contentResolver.delete(uri, null, null) }
+                if (part == null) {
+                    runCatching {
+                        if (isSafDocument) {
+                            DocumentsContract.deleteDocument(context.contentResolver, uri)
+                        } else {
+                            context.contentResolver.delete(uri, null, null)
+                        }
+                    }
+                }
             } finally {
                 releaseOnce()
             }
@@ -401,6 +445,18 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
      */
     fun begin(context: Context, name: String, mimeType: String): Pending {
         requireFreeSpace(StatFs(freeSpacePath(context)).availableBytes, MIN_FREE_BYTES)
+        customTreeUri()?.let { tree ->
+            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(
+                tree,
+                DocumentsContract.getTreeDocumentId(tree),
+            )
+            val created = runCatching {
+                DocumentsContract.createDocument(context.contentResolver, parentDocUri, mimeType, name)
+            }.getOrNull()
+            if (created != null) {
+                return Pending(context, created, name, part = null, target = null, isSafDocument = true)
+            }
+        }
         if (!AppSettings.exportDownloads.value) {
             val target = privateFile(context, name)
             val folder = target.parentFile ?: error("No download folder")

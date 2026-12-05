@@ -1,6 +1,10 @@
 package com.music.bitchord.ui.components
 
 import com.music.bitchord.ui.icons.BrokenHeart
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.components.trackArtSize
 import androidx.compose.ui.layout.ContentScale
@@ -187,6 +191,8 @@ fun SongActionsMenu(
     resolvingLinks: Boolean = false,
     /** Queue rows already belong to the queue, so hide its insertion actions. */
     fromQueue: Boolean = false,
+    /** Creates/shares a Listen Together party right from the player menu. */
+    onStartParty: (() -> Unit)? = null,
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
@@ -211,22 +217,27 @@ fun SongActionsMenu(
         val canRate = isOffline || signedIn
         val shareAction = onShare?.takeIf { !isOffline }
 
-        // Leads with the actions it is opened for most, as tiles: the rating
-        // — kept up after a tap, so the new state shows in place — and Share.
-        if (canRate || shareAction != null) {
+        // Leads with compact M3E quick actions: Like, Party, Share.
+        if (canRate || shareAction != null || onStartParty != null) {
             if (startsGroup()) IosMenuSeparator()
             IosMenuQuickActions {
                 if (canRate) {
                     IosMenuQuickAction(
-                        icon = if (liked) SfIcons.StarFill else SfIcons.Star,
+                        icon = if (liked) Icons.Rounded.ThumbUp else Icons.Rounded.ThumbUpOffAlt,
                         label = stringResource(R.string.like),
                         tint = if (liked) palette.accent else null,
                         onClick = onToggleLike,
                     )
                 }
-                // No dislike for a device file: there is no recommendation
-                // feed on the device for one to steer.
-                if (signedIn && !isOffline) {
+                onStartParty?.let {
+                    IosMenuQuickAction(
+                        icon = Icons.Rounded.Groups,
+                        label = "Fiesta",
+                        tint = palette.accent,
+                        onClick = it,
+                    )
+                }
+                if (signedIn && !isOffline && onStartParty == null) {
                     IosMenuQuickAction(
                         icon = if (disliked) BrokenHeart.Fill else BrokenHeart.Outline,
                         label = stringResource(R.string.dislike),

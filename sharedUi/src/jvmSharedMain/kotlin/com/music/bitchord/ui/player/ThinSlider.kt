@@ -363,9 +363,9 @@ fun ThinSlider(
 }
 
 private const val SHEEN_BAND_FRACTION = 0.34f
-private val WAVE_AMPLITUDE = 3.5.dp
-private val WAVE_LENGTH = 26.dp
-private const val WAVE_SPEED_RAD_PER_SEC = 5.5f
+private val WAVE_AMPLITUDE = 3.8.dp
+private val WAVE_LENGTH = 42.dp
+private const val WAVE_SPEED_RAD_PER_SEC = 4.6f
 
 /** Share of the Automix window each feathered end takes, before the limits below. */
 private const val WINDOW_FEATHER_SHARE = 0.4f

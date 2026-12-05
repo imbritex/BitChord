@@ -23,7 +23,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Cache Android SDK extras (SDK 37, CMake, build cache)
+      - name: Cache Android SDK extras & persistent debug keystore
         uses: actions/cache@v4
         with:
           path: |
@@ -33,6 +33,14 @@ jobs:
           key: android-sdk-extras-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: |
             android-sdk-extras-${{ runner.os }}-
+
+      - name: Cache persistent debug keystore (preserves app data across installs)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: muay-debug-keystore-v1
+          restore-keys: |
+            muay-debug-keystore-
 
       - name: Set up Gradle with persistent dependency & build cache
         uses: gradle/actions/setup-gradle@v4
@@ -64,7 +72,7 @@ jobs:
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bitchord-android-apk-${{ github.sha }}
+          name: muay-android-apk-${{ github.sha }}
           path: app/build/outputs/apk/prod/debug/*.apk
           retention-days: 14
           if-no-files-found: error

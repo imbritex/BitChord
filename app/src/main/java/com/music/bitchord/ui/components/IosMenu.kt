@@ -98,10 +98,10 @@ fun iosMenuColors(): IosMenuColors {
     )
 }
 
-/** Material 3 Expressive large menu corner shape. */
-val IosMenuShape: Shape = RoundedCornerShape(24.dp)
+/** Compact Material 3 Expressive menu shape & width. */
+val IosMenuShape: Shape = RoundedCornerShape(22.dp)
 
-val IosMenuWidth = 272.dp
+val IosMenuWidth = 248.dp
 
 /**
  * Pure Material 3 Expressive elevated tonal menu surface — no iOS backdrop frost or blur.
@@ -142,21 +142,21 @@ fun IosMenuSeparator(colors: IosMenuColors = iosMenuColors()) {
     HorizontalDivider(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 4.dp),
         thickness = 1.dp,
-        color = colors.separator.copy(alpha = 0.65f),
+        color = colors.separator.copy(alpha = 0.55f),
     )
 }
 
-/** Material 3 Expressive quick action row at the top of a menu. */
+/** Compact Material 3 Expressive quick action row at the top of a menu. */
 @Composable
 fun IosMenuQuickActions(content: @Composable RowScope.() -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(72.dp)
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .height(60.dp)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
     )
 }
@@ -231,11 +231,11 @@ fun IosMenuRow(
                     Modifier
                 },
             )
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .heightIn(min = 42.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) {
             if (icon != null) {
                 Icon(
                     imageVector = icon,
@@ -243,16 +243,16 @@ fun IosMenuRow(
                     tint = (iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant).let {
                         it.copy(alpha = it.alpha * alpha)
                     },
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 text = label,
                 color = foreground.copy(alpha = foreground.alpha * alpha),
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

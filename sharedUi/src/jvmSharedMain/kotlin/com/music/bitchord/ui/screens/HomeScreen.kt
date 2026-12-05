@@ -9,10 +9,17 @@ import org.jetbrains.compose.resources.DrawableResource
 import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.rememberScrollState
+import com.music.bitchord.ui.components.ExpressiveMorphingArtistBox
 import com.music.bitchord.ui.components.longPressMenuClickable
+import com.music.bitchord.ui.components.rememberMorphingShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,11 +42,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import com.music.bitchord.ui.components.ExpressivePolygons
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
@@ -63,6 +77,7 @@ import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Storage
 import com.music.bitchord.ui.icons.BitChordIcons
 import coil3.compose.AsyncImage
@@ -158,7 +173,15 @@ fun HomeScreen(
     artworkMotion: Boolean = true,
     /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
     replayYear: ReplayYearBadge? = null,
+    /** Profile photo for the HTML-mockup M3E top bar. */
+    profilePhotoUrl: String? = null,
+    /** Tapping the profile avatar in the M3E top bar opens Settings/Profile. */
+    onProfileClick: (() -> Unit)? = null,
 ) {
+    var selectedFilter by rememberSaveable { mutableIntStateOf(0) }
+    val homeFilters = remember {
+        listOf("Todo", "Música", "Mixes", "Recientes", "Tendencias", "Descubrir")
+    }
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
     CompositionLocalProvider(
@@ -190,7 +213,16 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, replayYear) }
+                item(key = "home-top-bar") {
+                    HomeMockupTopBar(
+                        profilePhotoUrl = profilePhotoUrl,
+                        onProfileClick = onProfileClick,
+                        filters = homeFilters,
+                        selectedFilter = selectedFilter,
+                        onSelectFilter = { selectedFilter = it },
+                        replayYear = replayYear,
+                    )
+                }
             }
             if (!signedIn && onSignIn != null) {
                 item {
@@ -203,7 +235,7 @@ fun HomeScreen(
                     )
                 }
             }
-            if (onTopPickClick != null) {
+            if (onTopPickClick != null && (selectedFilter == 0 || selectedFilter == 1 || selectedFilter == 5)) {
                 when {
                     !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
                         TopPicksShelf(
@@ -230,9 +262,10 @@ fun HomeScreen(
                     if (recentlyPlayedLoading) {
                         recentlyPlayedSkeleton()
                     }
+                    val filteredShelves = filterHomeShelves(state.data, selectedFilter)
                     itemsIndexedShelves(
-                        shelves = state.data,
-                        onMoodClick = onMoodClick,
+                        shelves = filteredShelves,
+                        onMoodClick = if (selectedFilter == 0 || selectedFilter == 5) onMoodClick else null,
                         onMoodsShowAll = onMoodsShowAll,
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
@@ -461,33 +494,119 @@ fun CompactTrackRow(
  * font size rather than a fixed dp, so the two keep their proportion under the
  * system font scale.
  */
+/**
+ * M3E Home top bar adapted directly from the HTML mockup:
+ * Profile avatar on the left + scrollable Material 3 FilterChips on the right.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HomeTitle(
-    title: String,
+private fun HomeMockupTopBar(
+    profilePhotoUrl: String?,
+    onProfileClick: (() -> Unit)?,
+    filters: List<String>,
+    selectedFilter: Int,
+    onSelectFilter: (Int) -> Unit,
     replayYear: ReplayYearBadge? = null,
     modifier: Modifier = Modifier,
 ) {
-    val style = MaterialTheme.typography.displayLarge
-    val badgeHeight = with(LocalDensity.current) { (style.fontSize * 0.78f).toDp() }
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 8.dp, bottom = 14.dp),
+            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 8.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = title,
-            style = style,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (replayYear != null) {
-            Spacer(Modifier.width(12.dp))
-            ReplayYearButton(replayYear, height = badgeHeight)
+        val avatarShape = ExpressivePolygons.Cookie.toShape()
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(avatarShape)
+                .background(scheme.primaryContainer)
+                .then(if (onProfileClick != null) Modifier.clickable(onClick = onProfileClick) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!profilePhotoUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = profilePhotoUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = scheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (replayYear != null) {
+                ReplayYearButton(replayYear, height = 32.dp)
+            }
+            filters.forEachIndexed { idx, label ->
+                val selected = idx == selectedFilter
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelectFilter(idx) },
+                    label = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    },
+                    shape = CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = scheme.surfaceContainerHigh,
+                        labelColor = scheme.onSurfaceVariant,
+                        selectedContainerColor = scheme.primaryContainer,
+                        selectedLabelColor = scheme.onPrimaryContainer,
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selected,
+                        borderColor = scheme.outlineVariant.copy(alpha = 0.4f),
+                        selectedBorderColor = Color.Transparent,
+                    ),
+                )
+            }
         }
     }
+}
+
+private fun filterHomeShelves(shelves: List<HomeShelf>, filterIndex: Int): List<HomeShelf> {
+    if (filterIndex == 0 || shelves.isEmpty()) return shelves
+    val filtered = when (filterIndex) {
+        1 -> shelves.filter { it.layout != ShelfLayout.VIDEO } // Música
+        2 -> shelves.filter { s ->
+            val t = s.title.lowercase(Locale.ROOT)
+            "mix" in t || "playlist" in t || "radio" in t || "lista" in t
+        }
+        3 -> shelves.filter { s ->
+            val t = s.title.lowercase(Locale.ROOT)
+            "recent" in t || "again" in t || "reciente" in t || "volver" in t
+        }
+        4 -> shelves.filter { s ->
+            val t = s.title.lowercase(Locale.ROOT)
+            "chart" in t || "trend" in t || "top" in t || "new" in t || "tendencia" in t || "éxito" in t
+        }
+        5 -> shelves.filter { s ->
+            val t = s.title.lowercase(Locale.ROOT)
+            "similar" in t || "quick" in t || "discover" in t || "forgotten" in t || "recommend" in t
+        }
+        else -> shelves
+    }
+    return filtered.ifEmpty { shelves }
 }
 
 /** The wordmark's height against the heading's font size. */
@@ -733,6 +852,11 @@ internal fun Shelf(
     currentSong: Song? = null,
     isPlaying: Boolean = false,
 ) {
+    val lowerTitle = shelf.title.lowercase(Locale.ROOT)
+    val isTrendingShelf = "chart" in lowerTitle || "trend" in lowerTitle ||
+        "tendencia" in lowerTitle || "éxito" in lowerTitle || "top " in lowerTitle
+    val isAlbumShelf = "album" in lowerTitle || "álbum" in lowerTitle || "listen again" in lowerTitle
+    val isArtistShelf = "artist" in lowerTitle || "artista" in lowerTitle || "similar" in lowerTitle || "subscription" in lowerTitle
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader(shelf.title, shelf.subtitle)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
@@ -741,7 +865,8 @@ internal fun Shelf(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             leadingCard?.let { card -> item(key = "leading") { card() } }
-            items(shelf.items) { item ->
+            items(shelf.items.size) { index ->
+                val item = shelf.items[index]
                 if (shelf.layout == ShelfLayout.VIDEO) {
                     VideoShelfCard(
                         item = item,
@@ -757,6 +882,9 @@ internal fun Shelf(
                         onLongPress = onItemLongPress?.let { { it(item) } },
                         isCurrent = isCurrentItem(item),
                         isPlaying = isCurrentItem(item) && isPlaying,
+                        rankBadge = if (isTrendingShelf) "#${index + 1}" else null,
+                        forceAlbumDisc = isAlbumShelf,
+                        forceArtistMorph = isArtistShelf,
                     )
                 }
             }
@@ -791,8 +919,7 @@ fun VideoShelfCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(VIDEO_ASPECT)
-                .clip(RoundedCornerShape(12.dp))
-                .thumbnailBorder(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .background(placeholderColor),
         ) {
             AsyncImage(
@@ -929,7 +1056,7 @@ private fun ServiceCard(colors: List<Color>, trackKey: String, icon: ImageVector
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ShelfCard(
     item: ShelfItem,
@@ -940,72 +1067,101 @@ internal fun ShelfCard(
     isPinned: Boolean = false,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    rankBadge: String? = null,
+    forceAlbumDisc: Boolean = false,
+    forceArtistMorph: Boolean = false,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val isArtist = forceArtistMorph || item.browseId?.startsWith("UC") == true
+    val isAlbumDisc = !isArtist && (forceAlbumDisc || item.browseId?.startsWith("MPREb_") == true)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cardCorner by animateDpAsState(
+        targetValue = if (pressed) 12.dp else 20.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "shelfCardCorner",
+    )
+
     Column(
         modifier = modifier
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
+        horizontalAlignment = if (isArtist || isAlbumDisc) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         when (item.browseId) {
-            "local:downloads" -> {
-                val palette = remember { MeshPalette(listOf(Color(0xFF1E3C72), Color(0xFF2A5298))) }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MeshGradientBackground(
-                        palette = palette,
-                        trackKey = "local:downloads",
-                        continuous = true,
-                        blurRadius = 24.dp,
-                    )
-                    Icon(
-                        imageVector = BitChordIcons.Download,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-            }
-            "local:all" -> ServiceCard(
-                colors = listOf(Color(0xFF134E5E), Color(0xFF71B280)),
-                trackKey = "local:all",
-                icon = Icons.Rounded.LibraryMusic,
-            )
-            "local:cache" -> ServiceCard(
-                colors = listOf(Color(0xFF42275A), Color(0xFF734B6D)),
-                trackKey = "local:cache",
-                icon = Icons.Rounded.Cached,
-            )
-            "local:webdav" -> ServiceCard(
-                colors = listOf(Color(0xFF3A1C71), Color(0xFFD76D77)),
-                trackKey = "local:webdav",
-                icon = Icons.Rounded.Folder,
-            )
-            "local:smb" -> ServiceCard(
-                colors = listOf(Color(0xFF0F2027), Color(0xFF2C5364)),
-                trackKey = "local:smb",
-                icon = Icons.Rounded.Storage,
-            )
+            "local:downloads" -> DeviceFolderM3ECard(BitChordIcons.Download)
+            "local:all" -> DeviceFolderM3ECard(Icons.Rounded.LibraryMusic)
+            "local:cache" -> DeviceFolderM3ECard(Icons.Rounded.Cached)
+            "local:webdav" -> DeviceFolderM3ECard(Icons.Rounded.Folder)
+            "local:smb" -> DeviceFolderM3ECard(Icons.Rounded.Storage)
             else -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .thumbnailBorder(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    AsyncImage(
-                        model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
-                        contentDescription = null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                if (isArtist) {
+                    ExpressiveMorphingArtistBox(
+                        pressed = pressed,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .background(scheme.surfaceContainerHigh),
+                    ) {
+                        AsyncImage(
+                            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+                    }
+                } else if (isAlbumDisc) {
+                    val discShape = rememberMorphingShape(
+                        from = ExpressivePolygons.Cookie12,
+                        to = ExpressivePolygons.Circle,
+                        morphed = pressed,
                     )
-                    if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(discShape)
+                            .background(scheme.surfaceContainerHigh),
+                    ) {
+                        AsyncImage(
+                            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(cardCorner))
+                            .background(scheme.surfaceContainerHigh),
+                    ) {
+                        AsyncImage(
+                            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (rankBadge != null) {
+                            Text(
+                                text = rankBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.68f))
+                                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                            )
+                        }
+                        if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+                    }
                 }
             }
         }
@@ -1013,12 +1169,13 @@ internal fun ShelfCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (isArtist || isAlbumDisc) Arrangement.Center else Arrangement.Start,
         ) {
             if (isPinned) {
                 Icon(
                     imageVector = BitChordIcons.Pin,
                     contentDescription = stringResource(Res.string.pinned),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = scheme.primary,
                     modifier = Modifier.size(14.dp),
                 )
                 Spacer(Modifier.width(4.dp))
@@ -1026,19 +1183,53 @@ internal fun ShelfCard(
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = scheme.onBackground,
+                textAlign = if (isArtist || isAlbumDisc) TextAlign.Center else TextAlign.Start,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
         val displaySubtitle = localizeCardSubtitle(item.subtitle)
-        Text(
-            text = displaySubtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (displaySubtitle.isNotBlank()) {
+            Text(
+                text = displaySubtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                textAlign = if (isArtist || isAlbumDisc) TextAlign.Center else TextAlign.Start,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DeviceFolderM3ECard(icon: ImageVector) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(scheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(ExpressivePolygons.Cookie.toShape())
+                .background(scheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = scheme.onPrimaryContainer,
+                modifier = Modifier.size(30.dp),
+            )
+        }
     }
 }

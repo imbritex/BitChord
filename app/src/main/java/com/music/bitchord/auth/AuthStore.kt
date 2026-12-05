@@ -23,6 +23,64 @@ class AuthStore(context: Context) {
     private val prefs: SharedPreferences =
         EncryptedPrefs.open(context, "bitchord_auth", "bitchord_auth_plain")
 
+    /**
+     * Backup-eligible mirror of the local session & Discord token so Android
+     * Auto Backup / device transfers (and Keystore resets on reinstall) restore
+     * the user's session automatically without requiring a fresh sign-in.
+     */
+    private val backupMirror: SharedPreferences =
+        context.getSharedPreferences("muay_session_persist", Context.MODE_PRIVATE)
+
+    init {
+        restoreFromBackupIfNeeded()
+    }
+
+    private fun restoreFromBackupIfNeeded() {
+        val needsCookie = prefs.getString(KEY_COOKIE, null).isNullOrEmpty() &&
+            prefs.getString(KEY_SESSIONS, null).isNullOrEmpty()
+        val needsDiscord = prefs.getString(KEY_DISCORD_TOKEN, null).isNullOrEmpty()
+        if (!needsCookie && !needsDiscord) {
+            // Keep backup mirror in sync with existing encrypted prefs on first upgrade
+            syncMirrorFromPrefs()
+            return
+        }
+        val editor = prefs.edit()
+        var restored = false
+        if (needsCookie) {
+            backupMirror.getString(KEY_COOKIE, null)?.takeIf { it.isNotEmpty() }?.let {
+                editor.putString(KEY_COOKIE, it); restored = true
+            }
+            backupMirror.getString(KEY_SESSIONS, null)?.takeIf { it.isNotEmpty() }?.let {
+                editor.putString(KEY_SESSIONS, it); restored = true
+            }
+            backupMirror.getString(KEY_ACTIVE_ACCOUNT, null)?.let { editor.putString(KEY_ACTIVE_ACCOUNT, it) }
+            backupMirror.getString(KEY_ACTIVE_PROFILE, null)?.let { editor.putString(KEY_ACTIVE_PROFILE, it) }
+            backupMirror.getString(KEY_CHANNEL_PAGE_ID, null)?.let { editor.putString(KEY_CHANNEL_PAGE_ID, it) }
+            backupMirror.getString(KEY_CHANNEL_DATASYNC_ID, null)?.let { editor.putString(KEY_CHANNEL_DATASYNC_ID, it) }
+            backupMirror.getString(KEY_CHANNEL_NAME, null)?.let { editor.putString(KEY_CHANNEL_NAME, it) }
+            backupMirror.getString(KEY_CHANNEL_AUTH_USER, null)?.let { editor.putString(KEY_CHANNEL_AUTH_USER, it) }
+        }
+        if (needsDiscord) {
+            backupMirror.getString(KEY_DISCORD_TOKEN, null)?.takeIf { it.isNotEmpty() }?.let {
+                editor.putString(KEY_DISCORD_TOKEN, it); restored = true
+            }
+        }
+        if (restored) editor.apply()
+    }
+
+    private fun syncMirrorFromPrefs() {
+        val m = backupMirror.edit()
+        listOf(
+            KEY_COOKIE, KEY_SESSIONS, KEY_ACTIVE_ACCOUNT, KEY_ACTIVE_PROFILE,
+            KEY_CHANNEL_PAGE_ID, KEY_CHANNEL_DATASYNC_ID, KEY_CHANNEL_NAME,
+            KEY_CHANNEL_AUTH_USER, KEY_DISCORD_TOKEN,
+        ).forEach { key ->
+            val v = prefs.getString(key, null)
+            if (v != null) m.putString(key, v)
+        }
+        m.apply()
+    }
+
     private val transitionJournal = AccountTransitionJournal(
         fromKey = KEY_PENDING_TRANSITION_FROM,
         toKey = KEY_PENDING_TRANSITION_TO,
@@ -39,7 +97,10 @@ class AuthStore(context: Context) {
 
     var cookie: String?
         get() = prefs.getString(KEY_COOKIE, null)
-        set(value) = prefs.edit().putString(KEY_COOKIE, value).apply()
+        set(value) {
+            prefs.edit().putString(KEY_COOKIE, value).apply()
+            backupMirror.edit().putString(KEY_COOKIE, value).apply()
+        }
 
     /**
      * The durable account registry. Credentials remain in this encrypted store;
@@ -68,18 +129,26 @@ class AuthStore(context: Context) {
 
     var activeAccountId: String?
         get() = prefs.getString(KEY_ACTIVE_ACCOUNT, null)
-        set(value) = prefs.edit().putString(KEY_ACTIVE_ACCOUNT, value).apply()
+        set(value) {
+            prefs.edit().putString(KEY_ACTIVE_ACCOUNT, value).apply()
+            backupMirror.edit().putString(KEY_ACTIVE_ACCOUNT, value).apply()
+        }
 
     var activeProfileId: String?
         get() = prefs.getString(KEY_ACTIVE_PROFILE, null)
-        set(value) = prefs.edit().putString(KEY_ACTIVE_PROFILE, value).apply()
+        set(value) {
+            prefs.edit().putString(KEY_ACTIVE_PROFILE, value).apply()
+            backupMirror.edit().putString(KEY_ACTIVE_PROFILE, value).apply()
+        }
 
     val activeSession: GoogleAccountSession?
         get() = sessions.firstOrNull { it.accountId == activeAccountId }
             ?: sessions.firstOrNull()
 
     fun replaceSessions(value: List<GoogleAccountSession>) {
-        prefs.edit().putString(KEY_SESSIONS, value.toJson()).apply()
+        val json = value.toJson()
+        prefs.edit().putString(KEY_SESSIONS, json).apply()
+        backupMirror.edit().putString(KEY_SESSIONS, json).apply()
     }
 
     fun upsertSession(session: GoogleAccountSession, activate: Boolean = true) {
@@ -115,7 +184,10 @@ class AuthStore(context: Context) {
     /** The Discord account's bearer token. See DiscordRPC for why a user token. */
     var discordToken: String?
         get() = prefs.getString(KEY_DISCORD_TOKEN, null)
-        set(value) = prefs.edit().putString(KEY_DISCORD_TOKEN, value).apply()
+        set(value) {
+            prefs.edit().putString(KEY_DISCORD_TOKEN, value).apply()
+            backupMirror.edit().putString(KEY_DISCORD_TOKEN, value).apply()
+        }
 
     /**
      * A credential that belongs to a setting: a scrobbler session key, the
@@ -239,6 +311,10 @@ class AuthStore(context: Context) {
     fun signOut() {
         prefs.edit().remove(KEY_COOKIE).remove(KEY_SESSIONS)
             .remove(KEY_ACTIVE_ACCOUNT).remove(KEY_ACTIVE_PROFILE).apply()
+        backupMirror.edit().remove(KEY_COOKIE).remove(KEY_SESSIONS)
+            .remove(KEY_ACTIVE_ACCOUNT).remove(KEY_ACTIVE_PROFILE)
+            .remove(KEY_CHANNEL_PAGE_ID).remove(KEY_CHANNEL_DATASYNC_ID)
+            .remove(KEY_CHANNEL_NAME).remove(KEY_CHANNEL_AUTH_USER).apply()
         clearChannel()
         clearTransition()
         // The in-app browser keeps its own copy of the Google login, and a

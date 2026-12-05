@@ -1,8 +1,13 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,9 +27,18 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import com.music.bitchord.ui.components.ExpressivePolygons
+import com.music.bitchord.ui.components.rememberMorphingShape
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -142,81 +156,307 @@ private const val TOP_PICK_FRACTION = 0.60f
 /** Held back on a tablet, so a card doesn't blow up into a poster. */
 private val TOP_PICK_MAX_WIDTH = 280.dp
 
-private val TopPickShape = RoundedCornerShape(12.dp)
+private val TopPickShape = RoundedCornerShape(28.dp)
+private const val HERO_FOCUS_RATIO = 0.90f
+private const val HERO_PEEK_RATIO = 0.10f
+private val HERO_GAP = 8.dp
+private const val HERO_AUTO_SCROLL_MS = 5_000L
 
-private fun topPickWidth(available: Dp): Dp = minOf(available * TOP_PICK_FRACTION, TOP_PICK_MAX_WIDTH)
-
+/**
+ * Pure Material 3 Expressive infinite 90/10 Hero Carousel (adapted from the
+ * M3E Home mockup): focused card occupies 90% width with 28dp corners, next
+ * card peeks 10% on the right with an 8dp gap, widths morph smoothly during
+ * swipe/auto-scroll, and titles fade cleanly over a bottom gradient scrim.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TopPicksShelf(
     picks: List<TopPick>,
-    /** The account's name, for "Kushagra's Station". Null shows "Your Station". */
     listenerName: String?,
-    /** The card, and the title it was showing — the station's name for the queue. */
     onClick: (TopPick, String) -> Unit,
     onLongPress: ((TopPick) -> Unit)?,
 ) {
-    val rowState = rememberLazyListState()
-    // Which cards turned out to have a clip, by index, and which one plays.
-    val hasClip = remember(picks) { mutableStateMapOf<Int, Boolean>() }
-    var owner by remember(picks) { mutableIntStateOf(-1) }
-    // Handed on only once a swipe has come to rest: passing it card to card
-    // mid-swipe would start a decoder for every card the row slid past.
-    LaunchedEffect(rowState, hasClip) {
-        snapshotFlow { rowState.isScrollInProgress to clipOwner(rowState.layoutInfo, hasClip) }
-            .collect { (scrolling, next) -> if (!scrolling) owner = next }
+    if (picks.isEmpty()) return
+    val density = LocalDensity.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+
+    var activeIndex by remember(picks.size) { mutableIntStateOf(0) }
+    val progress = remember { Animatable(0f) }
+    var isDragging by remember { mutableStateOf(false) }
+
+    fun mod(n: Int, m: Int): Int = ((n % m) + m) % m
+
+    suspend fun animateStep(target: Float, durationMs: Int = 360) {
+        progress.animateTo(
+            targetValue = target,
+            animationSpec = tween(durationMillis = if (reduceAnimation) 0 else durationMs),
+        )
+        if (target >= 0.99f) {
+            activeIndex = mod(activeIndex + 1, picks.size)
+        } else if (target <= -0.99f) {
+            activeIndex = mod(activeIndex - 1, picks.size)
+        }
+        progress.snapTo(0f)
     }
-    Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(stringResource(Res.string.top_picks_for_you))
-        BoxWithConstraints {
-            val cardWidth = topPickWidth(maxWidth)
-            PausedWhileScrolling(rowState) {
-                ShelfRow(
-                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    state = rowState,
-                ) {
-                    itemsIndexed(picks, key = { index, pick -> "$index:${pick.kind}:${pick.title}" }) { index, pick ->
-                        CompositionLocalProvider(
-                            LocalClipSlot provides ClipSlot(
-                                mayPlay = index == owner,
-                                onClipFound = { found -> hasClip[index] = found },
-                            ),
-                        ) {
-                            TopPickCard(
-                                pick = pick,
-                                listenerName = listenerName,
-                                onClick = onClick,
-                                onLongPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE },
-                                modifier = Modifier.width(cardWidth),
-                            )
-                        }
-                    }
+
+    LaunchedEffect(picks.size, isDragging, reduceAnimation) {
+        if (picks.size <= 1 || isDragging || reduceAnimation) return@LaunchedEffect
+        while (true) {
+            delay(HERO_AUTO_SCROLL_MS)
+            if (!isDragging) {
+                animateStep(1f, durationMs = 420)
+            }
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER)
+            .padding(top = 6.dp, bottom = 24.dp),
+    ) {
+        val totalW = with(density) { maxWidth.toPx() }
+        val gapPx = with(density) { HERO_GAP.toPx() }
+        val usable = (totalW - gapPx).coerceAtLeast(1f)
+        val largeW = usable * HERO_FOCUS_RATIO
+        val smallW = usable * HERO_PEEK_RATIO
+        val carouselHeight = (maxWidth * 0.56f).coerceIn(216.dp, 310.dp)
+
+        val p = progress.value
+        val prevPick = picks[mod(activeIndex - 1, picks.size)]
+        val currPick = picks[mod(activeIndex, picks.size)]
+        val nextPick = picks[mod(activeIndex + 1, picks.size)]
+        val afterPick = picks[mod(activeIndex + 2, picks.size)]
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(carouselHeight)
+                .clip(RoundedCornerShape(28.dp))
+                .pointerInput(picks.size, totalW) {
+                    if (picks.size <= 1) return@pointerInput
+                    val travel = (totalW * 0.72f).coerceAtLeast(120f)
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            isDragging = true
+                            scope.launch { progress.stop() }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val nextVal = (progress.value - dragAmount / travel).coerceIn(-1f, 1f)
+                            scope.launch { progress.snapTo(nextVal) }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            scope.launch { animateStep(0f, 240) }
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            val cur = progress.value
+                            val target = when {
+                                cur > 0.22f -> 1f
+                                cur < -0.22f -> -1f
+                                else -> 0f
+                            }
+                            scope.launch { animateStep(target, 300) }
+                        },
+                    )
+                },
+        ) {
+            if (picks.size == 1) {
+                HeroCarouselSlotCard(
+                    pick = currPick,
+                    listenerName = listenerName,
+                    widthPx = totalW,
+                    offsetXPx = 0f,
+                    largeW = totalW,
+                    onClick = onClick,
+                    onLongPress = onLongPress,
+                )
+            } else if (p >= 0f) {
+                val t = p.coerceIn(0f, 1f)
+                val currW = largeW * (1f - t) + smallW * t
+                val currX = -(smallW + gapPx) * t
+                val nextW = smallW * (1f - t) + largeW * t
+                val nextX = currX + currW + gapPx
+                val afterX = nextX + nextW + gapPx
+
+                HeroCarouselSlotCard(
+                    pick = currPick,
+                    listenerName = listenerName,
+                    widthPx = currW,
+                    offsetXPx = currX,
+                    largeW = largeW,
+                    onClick = onClick,
+                    onLongPress = onLongPress,
+                )
+                HeroCarouselSlotCard(
+                    pick = nextPick,
+                    listenerName = listenerName,
+                    widthPx = nextW,
+                    offsetXPx = nextX,
+                    largeW = largeW,
+                    onClick = { _, _ -> scope.launch { animateStep(1f, 340) } },
+                    onLongPress = null,
+                )
+                if (t > 0.002f) {
+                    HeroCarouselSlotCard(
+                        pick = afterPick,
+                        listenerName = listenerName,
+                        widthPx = smallW,
+                        offsetXPx = afterX,
+                        largeW = largeW,
+                        onClick = { _, _ -> },
+                        onLongPress = null,
+                    )
                 }
+            } else {
+                val t = (-p).coerceIn(0f, 1f)
+                val prevW = smallW * (1f - t) + largeW * t
+                val prevX = -(smallW + gapPx) * (1f - t)
+                val currW = largeW * (1f - t) + smallW * t
+                val currX = prevX + prevW + gapPx
+                val nextX = currX + currW + gapPx
+
+                HeroCarouselSlotCard(
+                    pick = prevPick,
+                    listenerName = listenerName,
+                    widthPx = prevW,
+                    offsetXPx = prevX,
+                    largeW = largeW,
+                    onClick = { _, _ -> scope.launch { animateStep(-1f, 340) } },
+                    onLongPress = null,
+                )
+                HeroCarouselSlotCard(
+                    pick = currPick,
+                    listenerName = listenerName,
+                    widthPx = currW,
+                    offsetXPx = currX,
+                    largeW = largeW,
+                    onClick = onClick,
+                    onLongPress = onLongPress,
+                )
+                HeroCarouselSlotCard(
+                    pick = nextPick,
+                    listenerName = listenerName,
+                    widthPx = smallW,
+                    offsetXPx = nextX,
+                    largeW = largeW,
+                    onClick = { _, _ -> },
+                    onLongPress = null,
+                )
             }
         }
     }
 }
 
-/** Stands in for the row while it is being built, at the same size, so the feed doesn't jump. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HeroCarouselSlotCard(
+    pick: TopPick,
+    listenerName: String?,
+    widthPx: Float,
+    offsetXPx: Float,
+    largeW: Float,
+    onClick: (TopPick, String) -> Unit,
+    onLongPress: ((TopPick) -> Unit)?,
+) {
+    val density = LocalDensity.current
+    val text = cardText(pick, listenerName)
+    val ratio = if (largeW > 0f) widthPx / largeW else 0f
+    val titleAlpha = ((ratio - 0.42f) / 0.38f).coerceIn(0f, 1f)
+    val longPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE }?.let { { it(pick) } }
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset(offsetXPx.roundToInt(), 0) }
+            .width(with(density) { widthPx.coerceAtLeast(0f).toDp() })
+            .fillMaxHeight()
+            .clip(TopPickShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .longPressMenuClickable(
+                onClick = { onClick(pick, text.title) },
+                onLongClick = longPress,
+            )
+            .contextClick(longPress),
+    ) {
+        val coverUrl = pick.images.firstOrNull()?.artworkAt(HEADER_ART_PX)
+        if (coverUrl != null) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            val mood = pick.mood ?: TopPickMood.FEEL_GOOD
+            MoodArt(mood, mood.style(), Modifier.fillMaxSize(), square = false, still = true)
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.45f to Color.Black.copy(alpha = 0.14f),
+                        0.76f to Color.Black.copy(alpha = 0.56f),
+                        1.0f to Color.Black.copy(alpha = 0.84f),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 18.dp)
+                .graphicsLayer { alpha = titleAlpha },
+        ) {
+            if (text.eyebrow.isNotBlank()) {
+                Text(
+                    text = text.eyebrow,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+            }
+            Text(
+                text = text.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (text.subtitle.isNotBlank()) {
+                Text(
+                    text = text.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** Stands in for the hero carousel while it is being built. */
 fun LazyListScope.topPicksSkeleton() {
     item(key = "skeleton:top-picks") {
-        Column(Modifier.padding(bottom = 26.dp)) {
-            SectionHeaderSkeleton()
-            BoxWithConstraints {
-                val cardWidth = topPickWidth(maxWidth)
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    userScrollEnabled = false,
-                ) {
-                    items(2) {
-                        ShimmerBox(
-                            modifier = Modifier.width(cardWidth).aspectRatio(TOP_PICK_RATIO),
-                            shape = TopPickShape,
-                        )
-                    }
-                }
-            }
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAGE_GUTTER)
+                .padding(top = 6.dp, bottom = 24.dp),
+        ) {
+            val carouselHeight = (maxWidth * 0.56f).coerceIn(216.dp, 310.dp)
+            ShimmerBox(
+                modifier = Modifier.fillMaxWidth().height(carouselHeight),
+                shape = TopPickShape,
+            )
         }
     }
 }
@@ -1591,24 +1831,46 @@ fun MoodGridPage(
 }
 
 /** A mood's square tile and its name under it, sized like a [ShelfCard]. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, modifier: Modifier) {
     val title = stringResource(mood.titleRes())
-    Column(modifier.clickable { onClick(mood, title) }) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val basePolygon = when (mood.ordinal % 6) {
+        0 -> ExpressivePolygons.Flower
+        1 -> ExpressivePolygons.SoftBurst
+        2 -> ExpressivePolygons.Cookie7
+        3 -> ExpressivePolygons.SoftBurstM3
+        4 -> ExpressivePolygons.Cookie
+        else -> ExpressivePolygons.Puffy
+    }
+    val shape = rememberMorphingShape(
+        from = basePolygon,
+        to = ExpressivePolygons.Circle,
+        morphed = pressed,
+    )
+    Column(
+        modifier = modifier.clickable(interactionSource = interactionSource, indication = null) {
+            onClick(mood, title)
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(20.dp))
-                .thumbnailBorder(RoundedCornerShape(20.dp)),
+                .clip(shape),
         ) {
             MoodArt(mood, mood.style(), Modifier.fillMaxSize(), square = true, still = true)
         }
         Spacer(Modifier.height(10.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
